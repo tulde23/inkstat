@@ -6,7 +6,7 @@ import { Image, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { bandOf, type Band, type NormRect } from '@inkstat/ocr-engine';
-import { namesIn, newFormTemplate, parseRule, type FieldDef, type FormTemplate, type RowTable, type ValueKind } from '@inkstat/forms';
+import { defsOf, namesIn, newFormTemplate, parseRule, type ColumnTable, type FieldDef, type FormTemplate, type RowTable, type ValueKind } from '@inkstat/forms';
 
 import { getTemplate, saveTemplate } from '@/db';
 import { keepImage, newId } from '@/lib/files';
@@ -40,8 +40,26 @@ function idFor(label: string, taken: Set<string>): string {
   return out;
 }
 
-type Editing = { kind: 'field'; id: string } | { kind: 'rows'; table: string } | { kind: 'column'; table: string; column: string } | null;
-type Asking = { kind: 'value' } | { kind: 'table' } | { kind: 'column'; table: string } | { kind: 'name' } | { kind: 'check' } | null;
+const kindLabel = (k: ValueKind) => KINDS.find((x) => x.kind === k)?.label ?? k;
+
+/** Sideways tables: `sideways` is its box, `cells` where the record boxes are, `row` one printed row. */
+type Editing =
+  | { kind: 'field'; id: string }
+  | { kind: 'rows'; table: string }
+  | { kind: 'column'; table: string; column: string }
+  | { kind: 'sideways'; table: string }
+  | { kind: 'cells'; table: string }
+  | { kind: 'row'; table: string; field: string }
+  | null;
+type Asking =
+  | { kind: 'value' }
+  | { kind: 'table' }
+  | { kind: 'column'; table: string }
+  | { kind: 'row'; table: string }
+  | { kind: 'records'; table: string }
+  | { kind: 'name' }
+  | { kind: 'check' }
+  | null;
 
 /**
  * Build a template on a photo of the form: draw a box around a value or a table's
@@ -131,7 +149,7 @@ export default function Builder() {
   };
 
   const taken = useMemo(
-    () => new Set([...(tpl?.fields.map((f) => f.id) ?? []), ...(tpl?.tables.flatMap((t) => [t.id, ...(t.orientation === 'rows' ? t.columns.map((x) => x.id) : [])]) ?? [])]),
+    () => new Set([...(tpl?.fields.map((f) => f.id) ?? []), ...(tpl?.tables.flatMap((t) => [t.id, ...defsOf(t).map((x) => x.id)]) ?? [])]),
     [tpl],
   );
 
@@ -140,6 +158,10 @@ export default function Builder() {
   const tableOf = (id: string) => rowTables.find((t) => t.id === id)!;
   const setTable = (id: string, change: (t: RowTable) => RowTable) =>
     update((t) => ({ ...t, tables: t.tables.map((x) => (x.id === id && x.orientation === 'rows' ? change(x) : x)) }));
+  const sideTables = (tpl?.tables.filter((t) => t.orientation === 'columns') ?? []) as ColumnTable[];
+  const sideOf = (id: string) => sideTables.find((t) => t.id === id)!;
+  const setSide = (id: string, change: (t: ColumnTable) => ColumnTable) =>
+    update((t) => ({ ...t, tables: t.tables.map((x) => (x.id === id && x.orientation === 'columns' ? change(x) : x)) }));
 
   const chooseKind = (then: (kind: ValueKind) => void) =>
     dialog.actions('What kind of value?', KINDS.map((k) => ({ label: k.label, hint: k.hint, onPress: () => then(k.kind) })));
@@ -177,6 +199,20 @@ export default function Builder() {
       setEditing({ kind: 'column', table: tableId, column: id });
     });
 
+  /** A printed row of a sideways table, placed under the last one. */
+  const addRow = (tableId: string, label: string) =>
+    chooseKind((kind) => {
+      const table = sideOf(tableId);
+      const id = idFor(label, taken);
+      const r = table.rect!;
+      const placed = table.fields.filter((f) => f.band).map((f) => f.band!);
+      const h = placed.length ? placed.reduce((n, b) => n + b.h, 0) / placed.length : Math.min(0.04, r.h);
+      const below = placed.reduce((y, b) => Math.max(y, b.y + b.h), r.y);
+      const band = { y: Math.max(r.y, Math.min(below, r.y + r.h - h)), h };
+      setSide(tableId, (t) => ({ ...t, fields: [...t.fields, { id, label, kind, band }] }));
+      setEditing({ kind: 'row', table: tableId, field: id });
+    });
+
   const addCheck = (label: string, rule: string) => {
     let names: string[];
     try {
@@ -185,8 +221,8 @@ export default function Builder() {
       return void dialog.notice('That rule can’t be read', `${e instanceof Error ? e.message : String(e)}\n\nWrite it like: total == a + b, or temp <= 70.`);
     }
     const ids = names.map((n) => n.split('.')[0]);
-    const table = rowTables.find((t) => ids.some((id) => t.columns.some((col) => col.id === id)));
-    const known = new Set([...tpl!.fields.map((f) => f.id), ...(table?.columns.map((col) => col.id) ?? [])]);
+    const table = tpl!.tables.find((t) => ids.some((id) => defsOf(t).some((d) => d.id === id)));
+    const known = new Set([...tpl!.fields.map((f) => f.id), ...(table ? defsOf(table).map((d) => d.id) : [])]);
     const unknown = ids.filter((id) => !known.has(id));
     if (unknown.length) return void dialog.notice('Unknown names', `${unknown.join(', ')} ${unknown.length === 1 ? 'isn’t a value' : 'aren’t values'} on this template. The names are listed under each value.`);
     update((t) => ({ ...t, checks: [...t.checks, { id: idFor(label, new Set(t.checks.map((x) => x.id))), label: label || rule, rule, ...(table ? { table: table.id } : {}) }] }));
@@ -196,6 +232,7 @@ export default function Builder() {
   const removeTable = (id: string) => update((t) => ({ ...t, tables: t.tables.filter((x) => x.id !== id) }));
   const removeColumn = (table: string, id: string) =>
     setTable(table, (t) => ({ ...t, columns: t.columns.filter((x) => x.id !== id), key: t.key === id ? undefined : t.key }));
+  const removeRow = (table: string, id: string) => setSide(table, (t) => ({ ...t, fields: t.fields.filter((x) => x.id !== id) }));
 
   const confirmRemove = (what: string, then: () => void) =>
     void dialog.confirm({ title: `Remove ${what}?`, confirm: 'Remove', destructive: true }).then((ok) => ok && then());
@@ -204,8 +241,8 @@ export default function Builder() {
 
   const save = async () => {
     if (!tpl?.photoUri) return;
-    const columns = rowTables.reduce((n, t) => n + t.columns.length, 0);
-    if (!tpl.fields.length && !columns) return void dialog.notice('Nothing to read yet', 'Add at least one value or a table with a column.');
+    const inTables = tpl.tables.reduce((n, t) => n + defsOf(t).length, 0);
+    if (!tpl.fields.length && !inTables) return void dialog.notice('Nothing to read yet', 'Add at least one value or a table with a column.');
     setSaving(true);
     try {
       // Keep the photo, and its printed words, so later photos of this form line up.
@@ -238,36 +275,56 @@ export default function Builder() {
 
   // ── Shapes on the page ──
 
-  const naming = !!drawn && (asking?.kind === 'value' || asking?.kind === 'table');
-  const shapes: MarkerShape[] = [...shapesOf(tpl), ...(naming ? [{ id: 'new', rect: drawn!, color: FIELD, label: 'New box' }] : [])];
-  const activeId = editing?.kind === 'field' ? `f:${editing.id}` : editing?.kind === 'rows' ? `t:${editing.table}` : editing ? `c:${editing.table}:${editing.column}` : null;
+  // A sideways table's record boxes: where they start and end across its box.
+  const cellShapes: MarkerShape[] = sideTables
+    .filter((t) => t.rect)
+    .map((t) => ({ id: `k:${t.id}`, rect: { x: t.cells.x, w: t.cells.w, y: t.rect!.y, h: t.rect!.h }, color: COLUMN, label: 'Record boxes' }));
+  const shapes: MarkerShape[] = [...shapesOf(tpl), ...cellShapes, ...(drawn ? [{ id: 'new', rect: drawn, color: FIELD, label: 'New box' }] : [])];
+  const activeId = !editing
+    ? null
+    : editing.kind === 'field'
+      ? `f:${editing.id}`
+      : editing.kind === 'rows' || editing.kind === 'sideways'
+        ? `t:${editing.table}`
+        : editing.kind === 'column'
+          ? `c:${editing.table}:${editing.column}`
+          : editing.kind === 'cells'
+            ? `k:${editing.table}`
+            : `r:${editing.table}:${editing.field}`;
   const active = shapes.find((s) => s.id === activeId) ?? null;
-  const band = editing?.kind === 'column' ? (({ y, h }) => ({ y, h }))(tableOf(editing.table).rect!) : null;
+  const yh = (r: NormRect) => ({ y: r.y, h: r.h });
+  const band = editing?.kind === 'column' ? yh(tableOf(editing.table).rect!) : editing?.kind === 'cells' ? yh(sideOf(editing.table).rect!) : null;
+  const rowBand = editing?.kind === 'row' ? (({ x, w }) => ({ x, w }))(sideOf(editing.table).rect!) : null;
 
   const onChange = (rect: NormRect, lean?: number) => {
     if (!editing) return;
     if (editing.kind === 'field') update((t) => ({ ...t, fields: t.fields.map((f) => (f.id === editing.id ? { ...f, rect } : f)) }));
     else if (editing.kind === 'rows') setTable(editing.table, (t) => ({ ...t, rect }));
-    else setTable(editing.table, (t) => ({ ...t, columns: t.columns.map((col) => (col.id === editing.column ? { ...col, band: bandOf(rect.x, rect.w, lean) } : col)) }));
+    else if (editing.kind === 'sideways') setSide(editing.table, (t) => ({ ...t, rect }));
+    else if (editing.kind === 'cells') setSide(editing.table, (t) => ({ ...t, cells: { x: rect.x, w: rect.w } }));
+    else if (editing.kind === 'row') {
+      const field = editing.field;
+      setSide(editing.table, (t) => ({ ...t, fields: t.fields.map((f) => (f.id === field ? { ...f, band: { y: rect.y, h: rect.h } } : f)) }));
+    } else setTable(editing.table, (t) => ({ ...t, columns: t.columns.map((col) => (col.id === editing.column ? { ...col, band: bandOf(rect.x, rect.w, lean) } : col)) }));
   };
 
   const onTapShape = (id: string) => {
     const [k, a, b] = id.split(':');
-    // A sideways table's boxes (copied from a built-in) are shown but not changed here.
     if (k === 'f') setEditing({ kind: 'field', id: a });
-    else if (k === 't' && rowTables.some((t) => t.id === a)) setEditing({ kind: 'rows', table: a });
+    else if (k === 't') setEditing(rowTables.some((t) => t.id === a) ? { kind: 'rows', table: a } : { kind: 'sideways', table: a });
     else if (k === 'c') setEditing({ kind: 'column', table: a, column: b });
+    else if (k === 'k') setEditing({ kind: 'cells', table: a });
+    else if (k === 'r') setEditing({ kind: 'row', table: a, field: b });
   };
 
   /** A box drawn with nothing selected: ask what it is. A big one is most likely a table. */
   const onDraw = (rect: NormRect) => {
-    const name = (kind: 'value' | 'table') => () => {
-      setDrawn(rect);
-      setAsking({ kind });
-    };
+    // Kept on the page while the user says what it is.
+    setDrawn(rect);
+    const name = (kind: 'value' | 'table') => () => setAsking({ kind });
     const value = { label: 'A value', hint: 'One thing written here: a lot number, a date, a reading', onPress: name('value') };
     const table = { label: 'A table’s rows', hint: 'Rows of the same values, one per line. Box the rows, not the headings', onPress: name('table') };
-    dialog.actions('What did you box?', rect.w > 0.4 && rect.h > 0.12 ? [table, value] : [value, table]);
+    dialog.actions('What did you box?', rect.w > 0.4 && rect.h > 0.12 ? [table, value] : [value, table], undefined, () => setDrawn(null));
   };
 
   const hint =
@@ -277,7 +334,13 @@ export default function Builder() {
         ? 'Box the table’s rows, from the first to the last. Leave out the printed headings.'
         : editing?.kind === 'column'
           ? 'Drag the column over this value’s column. If it leans, drag the white handle at its top or bottom sideways.'
-          : 'Drag on the page to box a value or a table’s rows. Tap a box to change it.';
+          : editing?.kind === 'sideways'
+            ? 'Box the whole table, from the printed row labels on the left to the last record’s boxes.'
+            : editing?.kind === 'cells'
+              ? `Drag the sides to where the record boxes start and end. They’re split evenly into ${sideOf(editing.table).records}.`
+              : editing?.kind === 'row'
+                ? 'Drag the row over this value’s printed row. Drag its top or bottom edge to fit it.'
+                : 'Drag on the page to box a value or a table’s rows. Tap a box to change it.';
 
   const sheet: { title: string; fields: SheetField[]; onSave: (d: Record<string, string>) => void } | null =
     asking?.kind === 'value'
@@ -293,6 +356,14 @@ export default function Builder() {
           }
         : asking?.kind === 'column'
           ? { title: 'Add a column', fields: [{ key: 'label', label: 'Its heading on the form', value: '', placeholder: 'Strength' }], onSave: (d) => d.label.trim() && addColumn(asking.table, d.label.trim()) }
+          : asking?.kind === 'row'
+          ? { title: 'Add a row', fields: [{ key: 'label', label: 'Its printed label on the form', value: '', placeholder: 'Dry density' }], onSave: (d) => d.label.trim() && addRow(asking.table, d.label.trim()) }
+          : asking?.kind === 'records'
+          ? {
+              title: 'Records side by side',
+              fields: [{ key: 'n', label: 'How many the form has room for', value: String(sideOf(asking.table).records), numeric: true }],
+              onSave: (d) => Number(d.n) >= 1 && setSide(asking.table, (t) => ({ ...t, records: Math.min(30, Math.round(Number(d.n))) })),
+            }
           : asking?.kind === 'name'
             ? { title: 'Template name', fields: [{ key: 'name', label: 'Name', value: tpl.name }], onSave: (d) => d.name.trim() && update((t) => ({ ...t, name: d.name.trim() })) }
             : asking?.kind === 'check'
@@ -321,7 +392,9 @@ export default function Builder() {
           onChange={editing ? onChange : undefined}
           onTapShape={onTapShape}
           showLabels
-          allowDraw={editing ? editing.kind !== 'column' : true}
+          rowBand={rowBand}
+          fixedLean={editing?.kind === 'cells'}
+          allowDraw={editing ? editing.kind === 'field' || editing.kind === 'rows' || editing.kind === 'sideways' : true}
           onDraw={editing ? undefined : onDraw}
         />
       )}
@@ -334,6 +407,16 @@ export default function Builder() {
           <View style={{ flex: 1 }} />
           {editing.kind === 'rows' && (
             <Button title="Add its first column" kind="secondary" onPress={() => setAsking({ kind: 'column', table: editing.table })} />
+          )}
+          {editing.kind === 'sideways' && (
+            <View style={[base.row, { gap: space.sm, marginBottom: space.sm }]}>
+              <View style={{ flex: 1 }}>
+                <Button title="Record boxes" kind="secondary" onPress={() => setEditing({ kind: 'cells', table: editing.table })} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button title="+ Add a row" kind="secondary" onPress={() => setAsking({ kind: 'row', table: editing.table })} />
+              </View>
+            </View>
           )}
           <View style={{ paddingBottom: insets.bottom }}>
             <Button title="Done" size="lg" onPress={() => setEditing(null)} />
@@ -350,7 +433,7 @@ export default function Builder() {
             <Card style={styles.list}>
               <T style={[base.h2, styles.head]}>Values</T>
               {tpl.fields.map((f) => (
-                <Item key={f.id} color={FIELD} title={f.label} sub={`${f.id} · ${KINDS.find((k) => k.kind === f.kind)?.label}`} onPress={() => setEditing({ kind: 'field', id: f.id })} onRemove={() => confirmRemove(f.label, () => removeField(f.id))} />
+                <Item key={f.id} color={FIELD} title={f.label} sub={`${f.id} · ${kindLabel(f.kind)}`} onPress={() => setEditing({ kind: 'field', id: f.id })} onRemove={() => confirmRemove(f.label, () => removeField(f.id))} />
               ))}
               <Add label="+ Add a value" onPress={() => setAsking({ kind: 'value' })} />
             </Card>
@@ -364,12 +447,31 @@ export default function Builder() {
                     color={COLUMN}
                     indent
                     title={`${col.label}${t.key === col.id ? '  (tells rows apart)' : ''}`}
-                    sub={`${col.id} · ${KINDS.find((k) => k.kind === col.kind)?.label}`}
+                    sub={`${col.id} · ${kindLabel(col.kind)}`}
                     onPress={() => setEditing({ kind: 'column', table: t.id, column: col.id })}
                     onRemove={() => confirmRemove(col.label, () => removeColumn(t.id, col.id))}
                   />
                 ))}
                 <Add label="+ Add a column" onPress={() => setAsking({ kind: 'column', table: t.id })} />
+              </Card>
+            ))}
+            {sideTables.map((t) => (
+              <Card key={t.id} style={styles.list}>
+                <Item color={TABLE} title={t.label} sub="Sideways table · tap to move its box" onPress={() => setEditing({ kind: 'sideways', table: t.id })} onRemove={() => confirmRemove(`the ${t.label} table`, () => removeTable(t.id))} />
+                <Item color={COLUMN} indent title="Record boxes" sub={`${t.records} side by side · tap to place them`} onPress={() => setEditing({ kind: 'cells', table: t.id })} />
+                {t.fields.map((f) => (
+                  <Item
+                    key={f.id}
+                    color={COLUMN}
+                    indent
+                    title={f.label}
+                    sub={`${f.id} · ${kindLabel(f.kind)}`}
+                    onPress={() => setEditing({ kind: 'row', table: t.id, field: f.id })}
+                    onRemove={() => confirmRemove(f.label, () => removeRow(t.id, f.id))}
+                  />
+                ))}
+                <Add label="+ Add a row" onPress={() => setAsking({ kind: 'row', table: t.id })} />
+                <Add label={`Change the number of records (${t.records})`} onPress={() => setAsking({ kind: 'records', table: t.id })} />
               </Card>
             ))}
             <Button title="+ Add a table" kind="secondary" onPress={() => setAsking({ kind: 'table' })} />
@@ -394,10 +496,10 @@ export default function Builder() {
   );
 }
 
-function Item({ color, title, sub, onPress, onRemove, indent }: { color: string; title: string; sub: string; onPress?: () => void; onRemove: () => void; indent?: boolean }) {
+function Item({ color, title, sub, onPress, onRemove, indent }: { color: string; title: string; sub: string; onPress?: () => void; onRemove?: () => void; indent?: boolean }) {
   const c = useColors();
   return (
-    <Pressable onPress={onPress} onLongPress={onRemove} accessibilityRole="button" accessibilityHint="Press and hold to remove" style={({ pressed }) => [styles.item, { borderTopColor: c.border, paddingLeft: indent ? 34 : 14, backgroundColor: pressed ? c.sunken : 'transparent' }]}>
+    <Pressable onPress={onPress} onLongPress={onRemove} accessibilityRole="button" accessibilityHint={onRemove ? 'Press and hold to remove' : undefined} style={({ pressed }) => [styles.item, { borderTopColor: c.border, paddingLeft: indent ? 34 : 14, backgroundColor: pressed ? c.sunken : 'transparent' }]}>
       <View style={[styles.swatch, { backgroundColor: color }]} />
       <View style={{ flex: 1, gap: 1 }}>
         <T style={{ fontSize: 15 }}>{title}</T>
