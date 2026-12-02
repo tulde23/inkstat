@@ -3,13 +3,13 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { Image } from 'react-native';
 
 import type { DocumentTemplate, ExtractionProgress } from '@inkstat/ocr-engine';
-import { documentFor, LIBRARY, readForm, recognize, runChecks, templateForPhoto, type FormMatch, type FormTemplate } from '@inkstat/forms';
+import { documentFor, LIBRARY, readForm, recognize, runChecks, templateForPhoto, tickCells, type FormMatch, type FormTemplate, type Ink } from '@inkstat/forms';
 
 import { READ_IN_PROGRESS_KEY, clearSetting, listTemplates, saveRead, setSetting, type SavedRead } from '@/db';
 import { extract, getActiveModelId } from '@/engine/host';
 import { keepImage, newId } from '@/lib/files';
 
-import { recognizePageText } from '../../modules/page-text';
+import { measureInk, recognizePageText } from '../../modules/page-text';
 
 /** Built-in templates plus the user's own: the user's first, so their edits win. */
 export async function allTemplates(db: SQLiteDatabase): Promise<FormTemplate[]> {
@@ -31,6 +31,14 @@ const SAMPLES: Record<string, number> = {
   'ridot-tf2': require('../../assets/samples/ridot-tf2.jpg'),
   'la-dotd-0740': require('../../assets/samples/la-dotd-0740.jpg'),
   'mn-cooling-log': require('../../assets/samples/mn-cooling-log.jpg'),
+  'ridot-tf4': require('../../assets/samples/ridot-tf4.jpg'),
+  'nd-ifta-16921': require('../../assets/samples/nd-ifta-16921.jpg'),
+  'sc-ust-d3184': require('../../assets/samples/sc-ust-d3184.jpg'),
+  'usda-rup': require('../../assets/samples/usda-rup.jpg'),
+  'in-pool-12279': require('../../assets/samples/in-pool-12279.jpg'),
+  'nws-b91': require('../../assets/samples/nws-b91.jpg'),
+  'cdc-universal-temp': require('../../assets/samples/cdc-universal-temp.jpg'),
+  'or-gw-disinfection': require('../../assets/samples/or-gw-disinfection.jpg'),
 };
 
 export const hasSample = (templateId: string) => templateId in SAMPLES;
@@ -84,7 +92,12 @@ export async function readPhoto(
     const lines = await recognizePageText(uri).catch(() => null);
     const { template: aligned, aligned: ok } = templateForPhoto(template, lines);
     console.log(`[scan] ${template.id}: ${ok ? 'aligned by printed labels' : 'as saved'}`);
-    const doc = documentFor(aligned);
+    // Tick boxes are measured for ink rather than read, where this build of the app can.
+    const cells = tickCells(aligned);
+    const measured = await measureInk(uri, cells.map((c) => c.rect));
+    const ink: Ink | undefined = measured ? Object.fromEntries(cells.map((c, i) => [c.id, measured[i]])) : undefined;
+    if (cells.length) console.log(`[scan] ${cells.length} cells ${ink ? 'measured for ink' : 'left to the model'}`);
+    const doc = documentFor(aligned, { ink: !!ink });
     const modelId = await getActiveModelId(db);
     const t0 = Date.now();
     const run = await extract(modelId, uri, doc, {
@@ -98,7 +111,7 @@ export async function readPhoto(
       },
     });
     for (const r of run.results) console.log(`[scan] raw ${r.regionId}#${r.tileIndex}: ${r.raw.replace(/\s+/g, ' ').slice(0, 800)}`);
-    const data = readForm(aligned, run);
+    const data = readForm(aligned, run, Date.now(), ink);
     const now = Date.now();
     const saved: SavedRead = {
       id,

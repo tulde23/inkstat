@@ -58,6 +58,13 @@ export interface RowTable {
   /** Most rows the form has room for. */
   maxRows: number;
   /**
+   * A tick grid (an attendance or meal-count sheet: a name, then a tick box per day).
+   * When the phone can measure ink, its tick columns are measured cell by cell and
+   * the other columns are read one printed row at a time, so each tick stays on
+   * its row. Otherwise it is read like any row table.
+   */
+  grid?: boolean;
+  /**
    * How far a row drops per unit across the page on a turned photo (0 when level).
    * Then `rect` is measured at its left edge: its top and height there.
    */
@@ -82,6 +89,18 @@ export interface ColumnTable {
   rect: NormRect | null;
   /** Where the record columns start, and how many there are. */
   cells: { x: number; w: number };
+  /**
+   * How wide the printed row label is, from the table's left edge, when something
+   * else is printed between it and the record columns (an example column, units).
+   * Shown to the reader beside each row; defaults to all of it.
+   */
+  labelW?: number;
+  /**
+   * Written cells with almost no ink are blank, whatever the model reads there. Only
+   * for forms where it was measured to hold: short handwriting in a wide cell can
+   * measure as little ink as an empty one.
+   */
+  blankByInk?: boolean;
   records: number;
   fields: TableRowField[];
   /**

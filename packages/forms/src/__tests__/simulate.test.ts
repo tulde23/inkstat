@@ -56,7 +56,7 @@ describe.each(LIBRARY.map((t) => [t.id, t] as [string, FormTemplate]))('reading 
       'la-dotd-0740': [],
       'mn-cooling-log': ['at70#2'],
     };
-    expect(failed.sort()).toEqual(planned[id].sort());
+    expect(failed.sort()).toEqual([...(truth.planted ?? planned[id] ?? [])].sort());
     expect(checks.filter((c) => c.status === 'pass').length).toBeGreaterThan(5);
   });
 

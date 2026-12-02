@@ -1,7 +1,8 @@
 import type { Affine, GenerateRequest, ImageOps, NormRect, TextLine, VisionBackend } from '@inkstat/ocr-engine';
 import { applyAffine } from '@inkstat/ocr-engine';
 
-import type { FormTemplate } from '../types';
+import { passesOf } from '../read';
+import type { FormTemplate, RowTable } from '../types';
 
 /**
  * A simulated photo of a filled-in form, and a "perfect reader" for it.
@@ -31,6 +32,8 @@ export interface Truth {
   fields: Record<string, string | boolean>;
   /** Row tables: rows of column → text. Sideways tables: records of field → text. */
   tables: Record<string, Record<string, string | boolean>[]>;
+  /** The checks the planted problems fail: `<check id>` or `<check id>#<row, from 1>`. */
+  planted?: string[];
 }
 
 /** Where a value is written on the blank form. */
@@ -108,7 +111,7 @@ const inside = (r: NormRect, p: { x: number; y: number }) => p.x >= r.x && p.x <
 
 /** The perfect reader. `misread` changes what it "sees" for a value (to test that checks catch it). */
 export function oracle(page: Written[], t: FormTemplate, misread: (w: Written) => string | boolean = (w) => w.text): VisionBackend & { calls: number } {
-  const keyOf = Object.fromEntries(t.tables.filter((x) => x.orientation === 'rows').map((x) => [x.id, x.key]));
+  const keyOf = Object.fromEntries(t.tables.filter((x): x is RowTable => x.orientation === 'rows').map((x) => [x.id, x.key ?? passesOf(x)[0]?.key?.id]));
   const backend = {
     modelId: 'oracle',
     calls: 0,
@@ -131,6 +134,12 @@ export function oracle(page: Written[], t: FormTemplate, misread: (w: Written) =
         const out: (string | boolean | null)[] = [];
         for (const w of seen.filter((x) => x.table)) out[w.index!] = misread(w);
         answer = { values: Array.from(out, (v) => v ?? null) };
+      } else if (!('rows' in schema.properties)) {
+        // One printed row of a tick grid: its other columns, by name.
+        const props = Object.keys(schema.properties);
+        const row: Record<string, unknown> = Object.fromEntries(props.map((p) => [p, null]));
+        for (const w of seen.filter((x) => x.table && props.includes(x.column!))) row[w.column!] = misread(w);
+        answer = row;
       } else {
         // Table strips: one item per row seen, the columns asked for.
         const props = Object.keys(schema.properties.rows.items!.properties!);

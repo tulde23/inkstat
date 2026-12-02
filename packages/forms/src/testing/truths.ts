@@ -1,4 +1,12 @@
 import type { Truth } from './oracle';
+import { TRUTH as CDC_UNIVERSAL_TEMP } from './truths/cdc-universal-temp';
+import { TRUTH as RIDOT_TF4 } from './truths/ridot-tf4';
+import { TRUTH as SC_UST_D3184 } from './truths/sc-ust-d3184';
+import { TRUTH as OR_GW_DISINFECTION } from './truths/or-gw-disinfection';
+import { TRUTH as IN_POOL_12279 } from './truths/in-pool-12279';
+import { TRUTH as USDA_RUP } from './truths/usda-rup';
+import { TRUTH as ND_IFTA_16921 } from './truths/nd-ifta-16921';
+import { TRUTH as NWS_B91 } from './truths/nws-b91';
 
 /**
  * Made-up filled-in copies of the built-in forms, written as a person would
@@ -109,4 +117,12 @@ export const TRUTHS: Record<string, Truth> = {
       ],
     },
   },
+  'cdc-universal-temp': CDC_UNIVERSAL_TEMP,
+  'ridot-tf4': RIDOT_TF4,
+  'sc-ust-d3184': SC_UST_D3184,
+  'or-gw-disinfection': OR_GW_DISINFECTION,
+  'in-pool-12279': IN_POOL_12279,
+  'usda-rup': USDA_RUP,
+  'nd-ifta-16921': ND_IFTA_16921,
+  'nws-b91': NWS_B91,
 };

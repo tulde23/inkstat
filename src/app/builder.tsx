@@ -54,6 +54,7 @@ type Editing =
 type Asking =
   | { kind: 'value' }
   | { kind: 'table' }
+  | { kind: 'sideways' }
   | { kind: 'column'; table: string }
   | { kind: 'row'; table: string }
   | { kind: 'records'; table: string }
@@ -175,6 +176,16 @@ export default function Builder() {
       update((t) => ({ ...t, fields: [...t.fields, { ...def, rect: rect ?? { x: 0.3, y: 0.45, w: 0.4, h: 0.05 } }] }));
       setEditing({ kind: 'field', id });
     });
+
+  /** A table with a record per column (test 1, test 2…) and a value per printed row; rows are added next. */
+  const addSideways = (label: string, records: number, rect?: NormRect | null) => {
+    const id = idFor(label, taken);
+    const box = rect ?? { x: 0.08, y: 0.35, w: 0.84, h: 0.4 };
+    // The printed row labels usually take the left third; the record boxes the rest.
+    const table: ColumnTable = { id, label, orientation: 'columns', rect: box, cells: { x: box.x + box.w * 0.3, w: box.w * 0.7 }, records: Math.max(1, Math.min(30, records || 4)), fields: [] };
+    update((t) => ({ ...t, tables: [...t.tables, table] }));
+    setEditing({ kind: 'sideways', table: id });
+  };
 
   const addTable = (label: string, rows: number, rect?: NormRect | null) => {
     const id = idFor(label, taken);
@@ -321,10 +332,11 @@ export default function Builder() {
   const onDraw = (rect: NormRect) => {
     // Kept on the page while the user says what it is.
     setDrawn(rect);
-    const name = (kind: 'value' | 'table') => () => setAsking({ kind });
+    const name = (kind: 'value' | 'table' | 'sideways') => () => setAsking({ kind });
     const value = { label: 'A value', hint: 'One thing written here: a lot number, a date, a reading', onPress: name('value') };
     const table = { label: 'A table’s rows', hint: 'Rows of the same values, one per line. Box the rows, not the headings', onPress: name('table') };
-    dialog.actions('What did you box?', rect.w > 0.4 && rect.h > 0.12 ? [table, value] : [value, table], undefined, () => setDrawn(null));
+    const sideways = { label: 'A table with a record per column', hint: 'Test 1, test 2… side by side, a value per printed row. Box the labels too', onPress: name('sideways') };
+    dialog.actions('What did you box?', rect.w > 0.4 && rect.h > 0.12 ? [table, sideways, value] : [value, table, sideways], undefined, () => setDrawn(null));
   };
 
   const hint =
@@ -353,6 +365,15 @@ export default function Builder() {
               { key: 'rows', label: 'Rows on the form', value: '10', numeric: true },
             ],
             onSave: (d) => d.label.trim() && addTable(d.label.trim(), Number(d.rows), drawn),
+          }
+        : asking?.kind === 'sideways'
+        ? {
+            title: 'Add a table',
+            fields: [
+              { key: 'label', label: 'What the table is', value: '', placeholder: 'Density tests', flex: 2 },
+              { key: 'records', label: 'Records side by side', value: '4', numeric: true },
+            ],
+            onSave: (d) => d.label.trim() && addSideways(d.label.trim(), Number(d.records), drawn),
           }
         : asking?.kind === 'column'
           ? { title: 'Add a column', fields: [{ key: 'label', label: 'Its heading on the form', value: '', placeholder: 'Strength' }], onSave: (d) => d.label.trim() && addColumn(asking.table, d.label.trim()) }
@@ -474,7 +495,16 @@ export default function Builder() {
                 <Add label={`Change the number of records (${t.records})`} onPress={() => setAsking({ kind: 'records', table: t.id })} />
               </Card>
             ))}
-            <Button title="+ Add a table" kind="secondary" onPress={() => setAsking({ kind: 'table' })} />
+            <Button
+              title="+ Add a table"
+              kind="secondary"
+              onPress={() =>
+                dialog.actions('What kind of table?', [
+                  { label: 'A record per row', hint: 'One line per item: a cylinder, a delivery, a day', onPress: () => setAsking({ kind: 'table' }) },
+                  { label: 'A record per column', hint: 'Test 1, test 2… side by side, a value per printed row', onPress: () => setAsking({ kind: 'sideways' }) },
+                ])
+              }
+            />
 
             <Card style={styles.list}>
               <T style={[base.h2, styles.head]}>Checks</T>

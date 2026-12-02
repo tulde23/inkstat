@@ -3,9 +3,10 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { INDUSTRIES, LIBRARY, type FormTemplate, type KnownForm } from '@inkstat/forms';
+import { INDUSTRIES, LIBRARY, type FormTemplate, type KnownForm, type WorkProfile } from '@inkstat/forms';
 
 import { listTemplates } from '@/db';
+import { loadProfile } from '@/lib/profile';
 import { Badge, Card, T } from '@/ui/components';
 import { base, fonts, space, useColors } from '@/ui/theme';
 
@@ -17,16 +18,19 @@ export default function Templates() {
   const db = useSQLiteContext();
   const c = useColors();
   const [mine, setMine] = useState<FormTemplate[]>([]);
+  const [profile, setProfile] = useState<WorkProfile | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       void listTemplates(db).then(setMine);
+      void loadProfile(db).then(setProfile);
     }, [db]),
   );
 
+  const isReady = (f: KnownForm) => !!f.templateId && LIBRARY.some((x) => x.id === f.templateId);
   const open = (f: KnownForm) =>
-    f.templateId
-      ? router.push({ pathname: '/template/[id]', params: { id: f.templateId } })
+    isReady(f)
+      ? router.push({ pathname: '/template/[id]', params: { id: f.templateId! } })
       : router.push({ pathname: '/builder', params: { name: f.name, source: f.source ?? '' } });
 
   const fieldsOf = (t: FormTemplate) => t.fields.length + t.tables.reduce((n, x) => n + (x.orientation === 'rows' ? x.columns.length : x.fields.length), 0);
@@ -63,7 +67,8 @@ export default function Templates() {
         ))}
       </Card>
 
-      {INDUSTRIES.map((ind) => (
+      {/* The user's own industries first (from onboarding), then the rest. */}
+      {[...INDUSTRIES].sort((a, b) => Number(!!profile?.industries.includes(b.id)) - Number(!!profile?.industries.includes(a.id))).map((ind) => (
         <View key={ind.id} style={{ gap: space.sm }}>
           <View style={{ gap: 2, marginTop: space.sm }}>
             <T style={base.h2}>{ind.name}</T>
@@ -71,7 +76,8 @@ export default function Templates() {
           </View>
           <Card style={styles.list}>
             {ind.forms.map((f, i) => {
-              const t = f.templateId ? LIBRARY.find((x) => x.id === f.templateId) : undefined;
+              const t = isReady(f);
+              const local = !!profile?.state && f.region === profile.state;
               return (
                 <Pressable
                   key={f.name}
@@ -81,7 +87,7 @@ export default function Templates() {
                   style={({ pressed }) => [styles.row, { borderTopColor: c.border, borderTopWidth: i ? 1 : 0, backgroundColor: pressed ? c.sunken : 'transparent' }]}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <T style={styles.name}>{f.name}</T>
-                    <T muted style={styles.sub}>{`${f.publisher} · ${f.summary}`}</T>
+                    <T muted style={styles.sub}>{`${f.publisher}${local ? ' (your state)' : ''} · ${f.summary}`}</T>
                   </View>
                   {t ? <Badge tone="ok" label="Ready" /> : <Badge tone="waiting" label="Build" />}
                 </Pressable>

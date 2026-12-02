@@ -1,9 +1,16 @@
-import type { NormRect } from '@inkstat/ocr-engine';
-
-import type { BoxField, CheckDef, FieldDef, FormTemplate, TableColumn, TableRowField } from '../types';
+import type { BoxField, CheckDef, FormTemplate } from '../types';
 import ridotAnchors from './ridot-tf2.anchors.json';
 import laAnchors from './la-dotd-0740.anchors.json';
 import mnAnchors from './mn-cooling-log.anchors.json';
+import { base, box, check, col, line, r } from './shared';
+import { CDC_UNIVERSAL_TEMP } from './cdc-universal-temp';
+import { RIDOT_TF4 } from './ridot-tf4';
+import { SC_UST_D3184 } from './sc-ust-d3184';
+import { OR_GW_DISINFECTION } from './or-gw-disinfection';
+import { IN_POOL_12279 } from './in-pool-12279';
+import { USDA_RUP } from './usda-rup';
+import { ND_IFTA_16921 } from './nd-ifta-16921';
+import { NWS_B91 } from './nws-b91';
 
 /**
  * Built-in templates for public blank forms. Boxes were measured from the
@@ -11,15 +18,6 @@ import mnAnchors from './mn-cooling-log.anchors.json';
  * words, so a photo of a filled-in copy is recognised and lined up without
  * marking anything. Layouts only: no filled-in data is stored here.
  */
-
-type Opts = Partial<Omit<FieldDef, 'id' | 'label' | 'kind'>>;
-const r = (x: number, y: number, w: number, h: number): NormRect => ({ x, y, w, h });
-const box = (id: string, label: string, kind: FieldDef['kind'], rect: NormRect, o: Opts = {}): BoxField => ({ id, label, kind, rect, ...o });
-const col = (id: string, label: string, kind: FieldDef['kind'], x: number, w: number, o: Opts = {}): TableColumn => ({ id, label, kind, band: { x, w }, ...o });
-const line = (id: string, label: string, kind: FieldDef['kind'], y: number, h: number, o: Opts = {}): TableRowField => ({ id, label, kind, band: { y, h }, ...o });
-const check = (id: string, label: string, rule: string, o: Partial<CheckDef> = {}): CheckDef => ({ id, label, rule, ...o });
-
-const base = { kind: 'form' as const, version: 1 as const, photoUri: null, createdAt: 0, updatedAt: 0 };
 
 // ── Rhode Island DOT TF2-301: Nuclear Density Test of Soils Report ──
 // Letters A–R are the form's own; its formulas are printed beside the boxes.
@@ -221,4 +219,11 @@ const MN_COOLING: FormTemplate = {
   ],
 };
 
-export const LIBRARY: FormTemplate[] = [RIDOT_TF2, LA_DOTD_0740, MN_COOLING];
+const NEW: FormTemplate[] = [CDC_UNIVERSAL_TEMP, RIDOT_TF4, SC_UST_D3184, OR_GW_DISINFECTION, IN_POOL_12279, USDA_RUP, ND_IFTA_16921, NWS_B91];
+
+const ready = (t: FormTemplate) => t.fields.length + t.tables.length > 0;
+
+export const LIBRARY: FormTemplate[] = [RIDOT_TF2, LA_DOTD_0740, MN_COOLING, ...NEW.filter(ready)];
+
+/** Built-in templates still being measured: kept out of the app and its tests until they have boxes. */
+export const BUILDING: FormTemplate[] = NEW.filter((t) => !ready(t));
