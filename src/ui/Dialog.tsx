@@ -38,14 +38,15 @@ export interface ToastOptions {
 interface DialogApi {
   confirm(o: ConfirmOptions): Promise<boolean>;
   notice(title: string, body?: string): Promise<void>;
-  actions(title: string, actions: SheetAction[], subtitle?: string): void;
+  /** `onCancel` runs when the sheet is closed without picking an action. */
+  actions(title: string, actions: SheetAction[], subtitle?: string, onCancel?: () => void): void;
   toast(o: ToastOptions): void;
 }
 
 type Open =
   | { kind: 'confirm'; o: ConfirmOptions; done: (ok: boolean) => void }
   | { kind: 'notice'; title: string; body?: string; done: () => void }
-  | { kind: 'actions'; title: string; subtitle?: string; actions: SheetAction[] };
+  | { kind: 'actions'; title: string; subtitle?: string; actions: SheetAction[]; onCancel?: () => void };
 
 const Ctx = createContext<DialogApi | null>(null);
 
@@ -70,7 +71,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     () => ({
       confirm: (o) => new Promise((resolve) => setOpen({ kind: 'confirm', o, done: resolve })),
       notice: (title, body) => new Promise((resolve) => setOpen({ kind: 'notice', title, body, done: resolve })),
-      actions: (title, actions, subtitle) => setOpen({ kind: 'actions', title, subtitle, actions }),
+      actions: (title, actions, subtitle, onCancel) => setOpen({ kind: 'actions', title, subtitle, actions, onCancel }),
       toast: (o) => {
         if (timer.current) clearTimeout(timer.current);
         setToast({ ...o, key: Date.now() });
@@ -85,6 +86,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       setOpen((cur) => {
         if (cur?.kind === 'confirm') cur.done(ok);
         if (cur?.kind === 'notice') cur.done();
+        if (cur?.kind === 'actions') cur.onCancel?.();
         return null;
       });
     },
@@ -191,7 +193,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                   </Pressable>
                 ))}
               </View>
-              <Button title="Cancel" kind="secondary" onPress={() => setOpen(null)} />
+              <Button title="Cancel" kind="secondary" onPress={() => close(false)} />
             </View>
           </View>
         )}
