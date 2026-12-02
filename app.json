@@ -12,7 +12,7 @@
       "bundleIdentifier": "com.inkstat.app"
     },
     "android": {
-      "versionCode": 4,
+      "versionCode": 5,
       "package": "com.inkstat.app",
       "adaptiveIcon": {
         "backgroundColor": "#F7F3EA",
