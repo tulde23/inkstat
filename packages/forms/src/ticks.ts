@@ -42,7 +42,8 @@ export const isTicked = (ink: number | undefined) => ink !== undefined && ink >=
  * there: small models fill empty boxes in with plausible values (next month's
  * date). On the UST sample, written dates measured 8.6% and up, empty cells 4.2% at most.
  * It doesn't carry over to every form (on the TF4 sample, "12" in a wide cell measured
- * 0.5%), so it applies only to tables marked blankByInk.
+ * 0.5%), so it applies only to tables marked blankByInk. None is, for now: on the
+ * phone, the UST sample's photo lost 10 real dates to it for 2 made-up ones removed.
  */
 export const BLANK = 0.06;
 

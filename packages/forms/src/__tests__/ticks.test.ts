@@ -107,8 +107,10 @@ describe('wide tables without a key', () => {
 
 describe('blank cells by ink', () => {
   it('measures written cells only in tables marked blankByInk', () => {
-    const ids = (id: string) => tickCells(LIBRARY.find((t) => t.id === id)!).map((c) => c.id);
-    expect(ids('ridot-tf4').filter((c) => c.startsWith('s:'))).toEqual([]);
-    expect(ids('sc-ust-d3184').some((c) => c.includes(':date'))).toBe(true);
+    const ust = LIBRARY.find((t) => t.id === 'sc-ust-d3184')!;
+    const ids = (t: FormTemplate) => tickCells(t).map((c) => c.id);
+    expect(ids(ust).some((c) => c.includes(':date'))).toBe(false);
+    const marked = { ...ust, tables: ust.tables.map((x) => (x.orientation === 'columns' ? { ...x, blankByInk: true } : x)) };
+    expect(ids(marked).some((c) => c.includes(':date'))).toBe(true);
   });
 });

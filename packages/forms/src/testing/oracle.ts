@@ -125,9 +125,10 @@ export function oracle(page: Written[], t: FormTemplate, misread: (w: Written) =
       if (top === 'value') {
         // A single box: the value written in it. A crop of a turned page can take in
         // a neighbour's value at its edge; the one asked about is the one in the middle.
-        const c = crops[0];
+        // A box read beside its printed label (a second look at a sideways cell) is the last piece.
+        const c = crops[crops.length - 1];
         const d = (x: Written) => Math.hypot(x.x - (c.x + c.w / 2), x.y - (c.y + c.h / 2));
-        const w = seen.filter((x) => x.field).sort((a, b) => d(a) - d(b))[0];
+        const w = page.filter((x) => inside(c, x) && (crops.length > 1 || x.field)).sort((a, b) => d(a) - d(b))[0];
         answer = { value: w ? misread(w) : null };
       } else if (top === 'values') {
         // One printed row of a sideways table: a value per record column.

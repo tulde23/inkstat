@@ -37,7 +37,6 @@ export const SC_UST_D3184: FormTemplate = {
       cells: { x: 0.506, w: 0.471 },
       // The printed item text only: the EX (example) column between it and January is left out.
       labelW: 0.437,
-      blankByInk: true,
       records: 12,
       fields: [
         line('dateSpill', 'Spill Prevention Equipment: date of inspection', 'date', 0.401, 0.028, { hint: 'the date written under the month name' }),

@@ -53,12 +53,13 @@ export function passesOf(t: RowTable): Pass[] {
     return Array.from({ length: n }, (_, i) => ({ key: anchor, cols: others.slice(i * size, (i + 1) * size), byPosition: true }));
   }
   if (!key) return placed.length ? [{ key: null, cols: placed }] : [];
-  const rest = placed.filter((c) => c !== key).sort((a, b) => a.band!.x - b.band!.x);
+  const rest = placed.filter((c) => c !== key && !t.single?.includes(c.id)).sort((a, b) => a.band!.x - b.band!.x);
+  const alone = placed.filter((c) => c !== key && t.single?.includes(c.id)).map((c) => ({ key, cols: [c] }));
   const groups: TableColumn[][] = [];
   for (let i = 0; i < rest.length; i += 2) groups.push(rest.slice(i, i + 2));
   // A last column on its own joins the group before it.
   if (groups.length > 1 && groups[groups.length - 1].length === 1) groups[groups.length - 2].push(groups.pop()![0]);
-  return groups.map((cols) => ({ key, cols }));
+  return [...groups.map((cols) => ({ key, cols })), ...alone];
 }
 
 function rowTableRegions(t: RowTable): RegionSpec[] {
@@ -403,8 +404,13 @@ function readColumnTable(t: ColumnTable, run: ExtractionRun, issues: string[], i
       records[i][f.id] = value;
     });
   }
-  // Records with nothing written are left out (a form with room for 4 tests, 2 done).
-  return records.filter((rec) => Object.values(rec).some((v) => v !== null && v !== false));
+  // Records with nothing written after the last one used are left out (a form with room
+  // for 4 tests, 2 done); one left empty in between keeps its place, so record n stays
+  // the nth column on the page.
+  const used = (rec: DataRow) => Object.values(rec).some((v) => v !== null && v !== false);
+  let n = records.length;
+  while (n > 0 && !used(records[n - 1])) n--;
+  return records.slice(0, n);
 }
 
 /**
@@ -427,7 +433,9 @@ export function readForm(t: FormTemplate, run: ExtractionRun, now = Date.now(), 
       issues.push(`${f.label}: couldn't be read`);
       continue;
     }
-    const raw = (r.data as { value?: unknown }).value;
+    let raw = (r.data as { value?: unknown }).value;
+    // The printed label read back as the value ("STATION (Climatological)"): nothing written.
+    if (f.kind !== 'checkbox' && f.kind !== 'choice' && echoesLabel(raw, f)) raw = null;
     const { value, ok } = parseValue(f, raw);
     if (!ok) issues.push(`${f.label}: "${String(raw)}" isn't ${describe(f)}`);
     fields[f.id] = value;

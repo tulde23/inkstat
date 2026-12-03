@@ -99,3 +99,17 @@ describe('exports', () => {
     expect(y).toContain('  rows:\n    - food: "Chili \\"hot\\""\n      h2:\n        time: "03:20"\n        temp: 68');
   });
 });
+
+describe('numbers read with letters for digits', () => {
+  const snow = { id: 'snow', label: 'Snowfall', kind: 'number' as const, codes: ['T'] };
+  it('reads letters that look like digits as the digits', () => {
+    expect(parseValue(snow, 'D').value).toBe(0);
+    expect(parseValue(snow, '1.O').value).toBe(1);
+    expect(parseValue(snow, 'l2').value).toBe(12);
+  });
+  it('keeps the codes a form allows, and other words as not a number', () => {
+    expect(parseValue(snow, 't')).toEqual({ value: 'T', ok: true });
+    expect(parseValue(snow, 'Dog')).toEqual({ value: 'Dog', ok: false });
+    expect(parseValue({ ...snow, codes: undefined }, 'T')).toEqual({ value: 'T', ok: false });
+  });
+});

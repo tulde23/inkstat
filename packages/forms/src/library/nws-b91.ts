@@ -8,7 +8,7 @@ import { base, box, check, col, r } from './shared';
 // precipitation area only), so the grid is one table, keyed by the printed date.
 // Left out: the 24 hourly Y/P precipitation ticks, the weather day counts
 // printed under the grid, the hour in "GAGE READING AT __A.M.", and page 2.
-// Precipitation, snowfall and snow depth are text, because "T" means a trace.
+// Precipitation, snowfall and snow depth are numbers, or "T" for a trace.
 
 const temp = { unit: '°F', min: -60, max: 130 };
 const tick = (id: string, label: string, x: number, w: number) =>
@@ -77,17 +77,20 @@ export const NWS_B91: FormTemplate = {
         col('maxTemp', 'TEMPERATURE F.: MAX.', 'number', 0.052, 0.033, temp),
         col('minTemp', 'TEMPERATURE F.: MIN.', 'number', 0.087, 0.032, temp),
         col('atObs', 'TEMPERATURE F.: AT OBSN.', 'number', 0.121, 0.038, temp),
-        col('precip', 'PRECIPITATION 24-HR AMOUNTS: Rain, melted snow, etc. (Ins. and hundredths)', 'text', 0.16, 0.039, {
+        col('precip', 'PRECIPITATION 24-HR AMOUNTS: Rain, melted snow, etc. (Ins. and hundredths)', 'number', 0.16, 0.039, {
           unit: 'in',
-          hint: 'inches and hundredths, like 0.25; 0 for none; T for a trace',
+          codes: ['T'],
+          hint: 'inches and hundredths, like 0.25, or T for a trace; a written 0 means none and is copied as 0',
         }),
-        col('snowfall', 'PRECIPITATION 24-HR AMOUNTS: Snow, ice pellets (Ins. and tenths)', 'text', 0.2, 0.033, {
+        col('snowfall', 'PRECIPITATION 24-HR AMOUNTS: Snow, ice pellets (Ins. and tenths)', 'number', 0.2, 0.033, {
           unit: 'in',
-          hint: 'inches and tenths; 0 for none; T for a trace',
+          codes: ['T'],
+          hint: 'inches and tenths, or T for a trace; a written 0 means none and is copied as 0',
         }),
-        col('snowDepth', 'At ob.: Snow, ice pellets, hail, ice on ground (Ins.)', 'text', 0.234, 0.039, {
+        col('snowDepth', 'At ob.: Snow, ice pellets, hail, ice on ground (Ins.)', 'number', 0.234, 0.039, {
           unit: 'in',
-          hint: 'whole inches; 0 for none; T for a trace',
+          codes: ['T'],
+          hint: 'whole inches, or T for a trace; a written 0 means none and is copied as 0',
         }),
         tick('fog', 'WEATHER: Fog', 0.519, 0.018),
         tick('icePellets', 'WEATHER: Ice pellets', 0.539, 0.018),

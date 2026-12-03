@@ -30,6 +30,8 @@ export interface FieldDef {
   max?: number;
   /** Extra words for the model, e.g. "a station like 12+50". */
   hint?: string;
+  /** For numbers: letters written instead of a number, kept as they are (e.g. "T" for a trace of rain). */
+  codes?: string[];
 }
 
 /** A single value somewhere on the page. */
@@ -64,6 +66,11 @@ export interface RowTable {
    * its row. Otherwise it is read like any row table.
    */
   grid?: boolean;
+  /**
+   * Columns read each in a pass of its own, beside the key, instead of two at a time.
+   * Set for a second read when values slipped between a pass's columns (see split.ts).
+   */
+  single?: string[];
   /**
    * How far a row drops per unit across the page on a turned photo (0 when level).
    * Then `rect` is measured at its left edge: its top and height there.
