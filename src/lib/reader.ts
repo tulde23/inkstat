@@ -3,13 +3,13 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { Image } from 'react-native';
 
 import type { DocumentTemplate, ExtractionProgress } from '@inkstat/ocr-engine';
-import { documentFor, LIBRARY, readForm, recognize, runChecks, templateForPhoto, type FormMatch, type FormTemplate } from '@inkstat/forms';
+import { applyRecheck, documentFor, LIBRARY, mergeRuns, readForm, recheckPlan, splitPlan, recognize, runChecks, templateForPhoto, tickCells, type FormMatch, type FormTemplate, type Ink } from '@inkstat/forms';
 
 import { READ_IN_PROGRESS_KEY, clearSetting, listTemplates, saveRead, setSetting, type SavedRead } from '@/db';
 import { extract, getActiveModelId } from '@/engine/host';
 import { keepImage, newId } from '@/lib/files';
 
-import { recognizePageText } from '../../modules/page-text';
+import { measureInk, recognizePageText } from '../../modules/page-text';
 
 /** Built-in templates plus the user's own: the user's first, so their edits win. */
 export async function allTemplates(db: SQLiteDatabase): Promise<FormTemplate[]> {
@@ -31,6 +31,14 @@ const SAMPLES: Record<string, number> = {
   'ridot-tf2': require('../../assets/samples/ridot-tf2.jpg'),
   'la-dotd-0740': require('../../assets/samples/la-dotd-0740.jpg'),
   'mn-cooling-log': require('../../assets/samples/mn-cooling-log.jpg'),
+  'ridot-tf4': require('../../assets/samples/ridot-tf4.jpg'),
+  'nd-ifta-16921': require('../../assets/samples/nd-ifta-16921.jpg'),
+  'sc-ust-d3184': require('../../assets/samples/sc-ust-d3184.jpg'),
+  'usda-rup': require('../../assets/samples/usda-rup.jpg'),
+  'in-pool-12279': require('../../assets/samples/in-pool-12279.jpg'),
+  'nws-b91': require('../../assets/samples/nws-b91.jpg'),
+  'cdc-universal-temp': require('../../assets/samples/cdc-universal-temp.jpg'),
+  'or-gw-disinfection': require('../../assets/samples/or-gw-disinfection.jpg'),
 };
 
 export const hasSample = (templateId: string) => templateId in SAMPLES;
@@ -82,12 +90,18 @@ export async function readPhoto(
     const uri = keepImage(photo, id, 'page');
     onStatus({ text: 'Lining the template up with the photo…', fraction: 0, uri, doc: null, progress: null });
     const lines = await recognizePageText(uri).catch(() => null);
-    const { template: aligned, aligned: ok } = templateForPhoto(template, lines);
+    const { template: lined, aligned: ok } = templateForPhoto(template, lines);
+    let aligned = lined;
     console.log(`[scan] ${template.id}: ${ok ? 'aligned by printed labels' : 'as saved'}`);
-    const doc = documentFor(aligned);
+    // Tick boxes are measured for ink rather than read, where this build of the app can.
+    const cells = tickCells(aligned);
+    const measured = await measureInk(uri, cells.map((c) => c.rect));
+    const ink: Ink | undefined = measured ? Object.fromEntries(cells.map((c, i) => [c.id, measured[i]])) : undefined;
+    if (cells.length) console.log(`[scan] ${cells.length} cells ${ink ? 'measured for ink' : 'left to the model'}`);
+    const doc = documentFor(aligned, { ink: !!ink });
     const modelId = await getActiveModelId(db);
     const t0 = Date.now();
-    const run = await extract(modelId, uri, doc, {
+    let run = await extract(modelId, uri, doc, {
       signal,
       onModelLoad: (f) => onStatus({ text: 'Loading the reading model…', fraction: f * 0.05, uri, doc, progress: null }),
       onProgress: (p) => {
@@ -98,7 +112,41 @@ export async function readPhoto(
       },
     });
     for (const r of run.results) console.log(`[scan] raw ${r.regionId}#${r.tileIndex}: ${r.raw.replace(/\s+/g, ' ').slice(0, 800)}`);
-    const data = readForm(aligned, run);
+    // Passes where values slipped into the wrong column: read again a column at a time.
+    const split = splitPlan(aligned, run, { ink: !!ink });
+    if (split) {
+      const n = split.doc.regions.length;
+      const again = await extract(modelId, uri, split.doc, {
+        signal,
+        onProgress: (p) => {
+          if (p.phase === 'finished') console.log(`[scan] split ${p.done + 1}/${p.total} ${p.regionId} +${Date.now() - t0}ms`);
+          onStatus({ text: `Reading ${n} ${n === 1 ? 'column' : 'columns'} again`, fraction: (p.done + (p.phase === 'finished' ? 1 : 0.5)) / Math.max(1, p.total), uri, doc: split.doc, progress: p });
+        },
+      });
+      for (const r of again.results) console.log(`[scan] raw ${r.regionId}#${r.tileIndex}: ${r.raw.replace(/\s+/g, ' ').slice(0, 600)}`);
+      console.log(`[scan] split: ${split.drop.join(', ')} read again as ${n} columns`);
+      run = mergeRuns(run, again, split.drop);
+      aligned = split.template;
+    }
+    let data = readForm(aligned, run, Date.now(), ink);
+    // A second look at the values failed checks point to: kept only where it fixes one.
+    const plan = recheckPlan(aligned, data, runChecks(aligned, data));
+    let seconds = (run.finishedAt - run.startedAt) / 1000;
+    if (plan) {
+      const n = plan.doc.regions.length;
+      const again = await extract(modelId, uri, plan.doc, {
+        signal,
+        onProgress: (p) => {
+          if (p.phase === 'finished') console.log(`[scan] recheck ${p.done + 1}/${p.total} ${p.regionId} +${Date.now() - t0}ms`);
+          onStatus({ text: `Checking ${n} ${n === 1 ? 'value' : 'values'} again`, fraction: (p.done + (p.phase === 'finished' ? 1 : 0.5)) / Math.max(1, p.total), uri, doc: plan.doc, progress: p });
+        },
+      });
+      for (const r of again.results) console.log(`[scan] raw ${r.regionId}: ${r.raw.replace(/\s+/g, ' ').slice(0, 300)}`);
+      const fixed = applyRecheck(aligned, data, plan, again);
+      console.log(`[scan] recheck: ${plan.failed.length} failed, ${n} asked again, ${fixed.changed} changed`);
+      data = fixed.data;
+      seconds += (again.finishedAt - again.startedAt) / 1000;
+    }
     const now = Date.now();
     const saved: SavedRead = {
       id,
@@ -107,11 +155,12 @@ export async function readPhoto(
       data,
       checks: runChecks(aligned, data),
       modelId: run.modelId,
-      seconds: Math.round((run.finishedAt - run.startedAt) / 1000),
+      seconds: Math.round(seconds),
       createdAt: now,
       updatedAt: now,
     };
     await saveRead(db, saved);
+    console.log(`[scan] saved ${template.id} in ${saved.seconds}s`);
     return saved;
   } finally {
     await clearSetting(db, READ_IN_PROGRESS_KEY);

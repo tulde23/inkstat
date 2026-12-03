@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { defsOf, toCSV, toJSON, toYAML, type CheckResult, type FieldDef, type Value } from '@inkstat/forms';
+import { defsOf, toCSV, toJSON, toYAML, type CheckResult, type FieldDef, type Goal, type Value } from '@inkstat/forms';
 
 import { getRead, type SavedRead } from '@/db';
 import { shareText } from '@/lib/files';
+import { loadProfile } from '@/lib/profile';
 import { Badge, Button, Card, T } from '@/ui/components';
 import { useDialog } from '@/ui/Dialog';
 import { base, fonts, space, useColors } from '@/ui/theme';
@@ -31,9 +32,11 @@ export default function ReadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [read, setRead] = useState<SavedRead | null>(null);
   const [showPhoto, setShowPhoto] = useState(false);
+  const [goal, setGoal] = useState<Goal | null>(null);
 
   useEffect(() => {
     void getRead(db, id).then(setRead);
+    void loadProfile(db).then((p) => setGoal(p?.goal ?? null));
   }, [db, id]);
 
   if (!read) return <View style={[base.screen, { backgroundColor: c.bg }]} />;
@@ -49,15 +52,17 @@ export default function ReadScreen() {
 
   const exportAs = () => {
     const csv = toCSV(t, read.data);
-    dialog.actions('Export', [
+    const files = [
       { label: 'JSON', hint: 'Everything in one file', onPress: () => void share(`${base_}.json`, toJSON(read.data, read.checks), 'application/json') },
       { label: 'YAML', hint: 'The same, easier to read', onPress: () => void share(`${base_}.yaml`, toYAML(read.data, read.checks), 'application/yaml') },
-      ...Object.entries(csv).map(([file, text]) => ({
-        label: `CSV: ${file}`,
-        hint: file === 'fields.csv' ? 'The single values' : 'A row per record, for spreadsheets',
-        onPress: () => void share(`${base_}-${file}`, text, 'text/csv'),
-      })),
-    ]);
+    ];
+    const sheets = Object.entries(csv).map(([file, text]) => ({
+      label: `CSV: ${file}`,
+      hint: file === 'fields.csv' ? 'The single values' : 'A row per record, for spreadsheets',
+      onPress: () => void share(`${base_}-${file}`, text, 'text/csv'),
+    }));
+    // Someone retyping forms into a spreadsheet, or adding up totals, gets the CSVs first (onboarding's question).
+    dialog.actions('Export', goal === 'retype' || goal === 'totals' ? [...sheets, ...files] : [...files, ...sheets]);
   };
 
   const defs: Record<string, FieldDef> = Object.fromEntries([...t.fields, ...t.tables.flatMap(defsOf)].map((d) => [d.id, d]));

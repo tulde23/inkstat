@@ -2,6 +2,7 @@ import { runTemplate } from '@inkstat/ocr-engine';
 
 import { defsOf, documentFor, LIBRARY, parseValue, readForm, runChecks, templateForPhoto, toCSV, toJSON, toYAML, type FormTemplate, type Value } from '../index';
 import { oracle, pageImages, photograph, printedLines, tilt, writeTruth, type Written } from '../testing/oracle';
+import { scoreRead } from '../testing/score';
 import { TRUTHS } from '../testing/truths';
 
 /**
@@ -39,6 +40,7 @@ describe.each(LIBRARY.map((t) => [t.id, t] as [string, FormTemplate]))('reading 
     const { aligned, data } = await readSimulated(t, undefined, photo);
     expect(aligned).toBe(true);
     expect(data.issues).toEqual([]);
+    expect(scoreRead(t, truth, data).misses).toEqual([]);
     for (const [f, v] of Object.entries(truth.fields)) expect([f, data.fields[f]]).toEqual([f, expected(t, f, v)]);
     for (const [table, rows] of Object.entries(truth.tables)) {
       expect([table, data.tables[table].length]).toEqual([table, rows.length]);
@@ -56,7 +58,7 @@ describe.each(LIBRARY.map((t) => [t.id, t] as [string, FormTemplate]))('reading 
       'la-dotd-0740': [],
       'mn-cooling-log': ['at70#2'],
     };
-    expect(failed.sort()).toEqual(planned[id].sort());
+    expect(failed.sort()).toEqual([...(truth.planted ?? planned[id] ?? [])].sort());
     expect(checks.filter((c) => c.status === 'pass').length).toBeGreaterThan(5);
   });
 

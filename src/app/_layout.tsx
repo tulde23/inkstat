@@ -62,6 +62,7 @@ export default function RootLayout() {
         <Stack.Screen name="builder" options={{ title: 'Build a template' }} />
         <Stack.Screen name="models" options={{ title: 'Reading model' }} />
         <Stack.Screen name="account" options={{ title: 'Account' }} />
+        <Stack.Screen name="welcome" options={{ title: 'Set up InkStat' }} />
       </Stack>
       </DialogProvider>
     </SQLiteProvider>

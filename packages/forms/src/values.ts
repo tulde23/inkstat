@@ -19,7 +19,7 @@ export function schemaFor(f: FieldDef): FieldSchema {
 export function describe(f: FieldDef): string {
   const kind: Record<FieldDef['kind'], string> = {
     text: 'text',
-    number: 'a number',
+    number: f.codes?.length ? `a number, or ${f.codes.join(' or ')}` : 'a number',
     integer: 'a whole number',
     date: 'a date',
     time: 'a time',
@@ -37,6 +37,16 @@ const NUMBER = /^\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s*(?:[a-z°%"'²³/.]+\s*)?$/
 export function parseNumber(text: string): number | null {
   const m = text.replace(/(\d),(?=\d{3}\b)/g, '$1').match(NUMBER);
   return m ? Number(m[1]) : null;
+}
+
+/**
+ * Letters a small model reads for handwritten digits, in a value that should be a
+ * number: "D" or "O" for 0, "l" or "I" for 1. Only a value made of nothing but digits
+ * and these (and a dot or sign) is changed; "DO" → "00", but "Dog" stays "Dog".
+ */
+const LOOKALIKE: Record<string, string> = { O: '0', o: '0', D: '0', Q: '0', l: '1', I: '1', '|': '1' };
+function digitsOf(text: string): string {
+  return /^[-+]?[\d.OoDQlI|]+$/.test(text) && /[OoDQlI|]/.test(text) ? text.replace(/[OoDQlI|]/g, (c) => LOOKALIKE[c]) : text;
 }
 
 /** "9:30", "930", "9.30am" → "09:30" (24-hour when am/pm is written); null when unclear. */
@@ -95,7 +105,9 @@ export function parseValue(f: FieldDef, raw: unknown): { value: Value; ok: boole
   switch (f.kind) {
     case 'number':
     case 'integer': {
-      const n = parseNumber(text);
+      const code = f.codes?.find((c) => c.toLowerCase() === text.toLowerCase());
+      if (code) return { value: code, ok: true };
+      const n = parseNumber(text) ?? parseNumber(digitsOf(text));
       if (n === null || (f.kind === 'integer' && !Number.isInteger(n))) return { value: text, ok: false };
       return { value: n, ok: true };
     }

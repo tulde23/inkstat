@@ -38,8 +38,72 @@ class PageTextModule : Module() {
     return rotated
   }
 
+  /**
+   * Share of dark pixels in the inner part of one cell (fractions of the image).
+   * The inner part leaves out the cell's printed border; "dark" is relative to the
+   * paper around it (its bright pixels), so shade and uneven light don't count as ink.
+   */
+  private fun inkIn(bitmap: Bitmap, rect: Map<String, Double>): Double {
+    val w = bitmap.width
+    val h = bitmap.height
+    val x = (rect["x"] ?: 0.0) * w
+    val y = (rect["y"] ?: 0.0) * h
+    val cw = (rect["w"] ?: 0.0) * w
+    val ch = (rect["h"] ?: 0.0) * h
+    if (cw < 2 || ch < 2) return 0.0
+    // Sample at most about 48 x 48 points of the cell, whatever the photo's size.
+    val step = maxOf(1, (maxOf(cw, ch) / 48).toInt())
+    fun lum(px: Int, py: Int): Int {
+      val c = bitmap.getPixel(px.coerceIn(0, w - 1), py.coerceIn(0, h - 1))
+      return (((c shr 16) and 0xff) * 299 + ((c shr 8) and 0xff) * 587 + (c and 0xff) * 114) / 1000
+    }
+    // Paper level: the bright end of the whole cell.
+    val all = ArrayList<Int>()
+    var py = y.toInt()
+    while (py < (y + ch).toInt()) {
+      var px = x.toInt()
+      while (px < (x + cw).toInt()) { all.add(lum(px, py)); px += step }
+      py += step
+    }
+    if (all.isEmpty()) return 0.0
+    all.sort()
+    val paper = all[(all.size * 0.85).toInt().coerceAtMost(all.size - 1)]
+    val dark = paper * 0.6
+    // Ink: dark points in the inner part, away from the printed border.
+    val ix0 = x + cw * 0.22; val ix1 = x + cw * 0.78
+    val iy0 = y + ch * 0.22; val iy1 = y + ch * 0.78
+    var n = 0
+    var inked = 0
+    py = iy0.toInt()
+    while (py < iy1.toInt()) {
+      var px = ix0.toInt()
+      while (px < ix1.toInt()) {
+        n++
+        if (lum(px, py) < dark) inked++
+        px += step
+      }
+      py += step
+    }
+    return if (n == 0) 0.0 else inked.toDouble() / n
+  }
+
   override fun definition() = ModuleDefinition {
     Name("PageText")
+
+    // Tick boxes: the share of ink in each cell, measured instead of read (packages/forms/src/ticks.ts).
+    AsyncFunction("ink") { uri: String, rects: List<Map<String, Double>>, promise: Promise ->
+      val path = Uri.parse(uri).path ?: uri
+      val bitmap = uprightBitmap(path)
+      if (bitmap == null) {
+        promise.reject("ERR_PAGE_TEXT_IMAGE", "Could not read image $uri", null)
+        return@AsyncFunction
+      }
+      try {
+        promise.resolve(rects.map { inkIn(bitmap, it) })
+      } finally {
+        bitmap.recycle()
+      }
+    }
 
     AsyncFunction("recognize") { uri: String, promise: Promise ->
       val path = Uri.parse(uri).path ?: uri

@@ -1,9 +1,12 @@
 export * from './types';
 export { describe, parseDate, parseNumber, parseTime, parseTimeTemp, parseValue, schemaFor } from './values';
 export { evaluate, namesIn, parseRule, Missing } from './formula';
-export { documentFor, fieldRegion, passesOf, passRegion, readForm, rowRegion, type Pass } from './read';
+export { applyRecheck, recheckPlan, type RecheckPlan } from './recheck';
+export { mergeRuns, splitPlan, type SplitPlan } from './split';
+export { documentFor, fieldRegion, gridRegion, passesOf, passRegion, readForm, rowRegion, type Pass } from './read';
+export { isGrid, isTicked, tickCells, TICKED, tickId, type Ink, type TickCell } from './ticks';
 export { runChecks } from './checks';
 export { toCSV, toDocument, toJSON, toYAML, type ExportDoc } from './export';
 export { alignTemplate, newFormTemplate, recognize, templateForPhoto, type FormMatch } from './match';
-export { LIBRARY } from './library';
-export { INDUSTRIES, type Industry, type KnownForm } from './industries';
+export { BUILDING, LIBRARY } from './library';
+export { formKey, GOALS, INDUSTRIES, suggestedForms, type Goal, type Industry, type KnownForm, type WorkProfile } from './industries';

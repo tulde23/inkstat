@@ -88,6 +88,7 @@ function alignTable(t: TableDef, m: LayoutMatch): TableDef {
     rect,
     slope,
     cells: { x: cx0, w: cx1 - cx0 },
+    ...(t.labelW !== undefined ? { labelW: applyAffine(T, left + t.labelW, midY).x - rect.x } : {}),
     fields: t.fields.map((f) => {
       if (!f.band) return f;
       // Where the row's top and bottom edges cross the table's (mapped) left edge.

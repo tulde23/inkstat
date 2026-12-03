@@ -5,9 +5,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { formKey, INDUSTRIES, LIBRARY, type KnownForm } from '@inkstat/forms';
+
 import { READ_IN_PROGRESS_KEY, clearSetting, deleteRead, getSetting, listReads, type SavedRead } from '@/db';
 import { activeModel, type ActiveModel } from '@/engine/host';
 import { deleteImages } from '@/lib/files';
+import { loadProfile } from '@/lib/profile';
 import { Badge, Button, Card, T } from '@/ui/components';
 import { useDialog } from '@/ui/Dialog';
 import { Logo } from '@/ui/Logo';
@@ -26,9 +29,15 @@ export default function Home() {
   const [reads, setReads] = useState<SavedRead[]>([]);
   const [model, setModel] = useState<ActiveModel | null>(null);
   const [killedMidRead, setKilledMidRead] = useState(false);
+  /** The forms the user said they use, from onboarding. */
+  const [mine, setMine] = useState<KnownForm[]>([]);
 
   const load = useCallback(async () => {
-    const [all, current, interrupted] = await Promise.all([listReads(db), activeModel(db), getSetting(db, READ_IN_PROGRESS_KEY)]);
+    const [all, current, interrupted, profile] = await Promise.all([listReads(db), activeModel(db), getSetting(db, READ_IN_PROGRESS_KEY), loadProfile(db)]);
+    // First launch: ask about the user's work before anything else.
+    if (!profile) return router.push('/welcome');
+    const known = INDUSTRIES.flatMap((i) => i.forms);
+    setMine(profile.forms.map((k) => known.find((f) => formKey(f) === k)).filter((f): f is KnownForm => !!f));
     setReads(all);
     setModel(current);
     setKilledMidRead(interrupted !== null);
@@ -57,6 +66,7 @@ export default function Home() {
   const more = () =>
     dialog.actions('More', [
       { label: 'Form templates', hint: 'Built-in forms and your own', onPress: () => router.push('/templates') },
+      { label: 'Your work and forms', hint: 'Change which forms come first', onPress: () => router.push('/welcome') },
       { label: 'Reading model', hint: model?.name, onPress: () => router.push('/models') },
       { label: 'Account', hint: 'Sign in', onPress: () => router.push('/account') },
     ]);
@@ -97,6 +107,20 @@ export default function Home() {
             <T style={base.h2}>Download the reading model</T>
             <T>InkStat reads forms entirely on this phone. It needs a one-time download of {model.name} first. Use Wi-Fi.</T>
             <Button title="Set up model" onPress={() => router.push('/models')} />
+          </Card>
+        )}
+
+        {mine.length > 0 && (
+          <Card style={styles.list}>
+            <View style={styles.listHead}>
+              <T style={[base.h2, { flex: 1 }]}>Your forms</T>
+              <Pressable onPress={() => router.push('/welcome')} accessibilityRole="button" hitSlop={8}>
+                <T style={{ color: c.accent, fontFamily: fonts.bodySemiBold, fontSize: 14 }}>Change</T>
+              </Pressable>
+            </View>
+            {mine.map((f) => (
+              <MyForm key={formKey(f)} form={f} />
+            ))}
           </Card>
         )}
 
@@ -152,6 +176,31 @@ export default function Home() {
         </View>
       </SafeAreaView>
     </View>
+  );
+}
+
+/** One of the user's forms: a ready template opens to read it; others open the builder. */
+function MyForm({ form }: { form: KnownForm }) {
+  const c = useColors();
+  const ready = !!form.templateId && LIBRARY.some((t) => t.id === form.templateId);
+  return (
+    <Pressable
+      onPress={() =>
+        ready
+          ? router.push({ pathname: '/template/[id]', params: { id: form.templateId! } })
+          : router.push({ pathname: '/builder', params: { name: form.name, source: form.source ?? '' } })
+      }
+      accessibilityRole="button"
+      accessibilityLabel={`${form.name}, ${ready ? 'ready' : 'build a template'}`}
+      style={({ pressed }) => [styles.row, { borderTopColor: c.border, backgroundColor: pressed ? c.sunken : 'transparent' }]}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text numberOfLines={1} style={{ fontSize: 16, fontFamily: fonts.bodySemiBold, color: c.text }}>
+          {form.name}
+        </Text>
+        <T muted style={{ fontSize: 13 }}>{form.publisher}</T>
+      </View>
+      {ready ? <Badge tone="ok" label="Ready" /> : <Badge tone="waiting" label="Build" />}
+    </Pressable>
   );
 }
 
