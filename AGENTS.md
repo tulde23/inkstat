@@ -23,6 +23,17 @@ npx expo install --fix      # fix incompatible package versions
 
 Run lint and typecheck before declaring any task done.
 
+### When code changes don't reach the app
+
+Metro picks up changes in `src/` and `packages/` within a couple of seconds. If the app keeps running old code, an older Metro is almost always still holding port 8081 (stopping the shell that started it can leave its node process running), and the app is talking to that one. Free the port, then start Metro again:
+
+```powershell
+./scripts/free-metro-port.ps1   # stops the process on 8081, only if it is Expo's dev server
+npx expo start --dev-client
+```
+
+To check what Metro serves, fetch a screen's bundle, not the entry bundle: in development, Expo Router bundles each screen separately, so the entry bundle holds none of the app's own code (e.g. `http://localhost:8081/src/app/index.bundle?platform=android&dev=true&modulesOnly=true&runModule=false`).
+
 ## Navigation & Routing
 
 - Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.

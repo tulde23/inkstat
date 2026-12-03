@@ -173,7 +173,7 @@ export function documentFor(t: FormTemplate, { ink = false }: { ink?: boolean } 
         f.kind === 'checkbox'
           ? `This box is from a paper form, labelled "${f.label}". Is it ticked, crossed or filled in?`
           : f.kind === 'choice'
-            ? `This part of a paper form, "${f.label}", has these options: ${f.options?.join(', ')}. Which one is ticked, crossed or circled? Use null if none.`
+            ? `This part of a paper form, "${f.label}", has these options: ${f.options?.join(', ')}. Which one is ticked, crossed, circled or written in? Use null if none.`
             : `This box is from a paper form and holds ${describe(f)}. Copy it exactly as written. Use null if it is blank.`,
       schema: { type: 'object', properties: { value: schemaFor(f) } },
     });
@@ -370,7 +370,7 @@ function readGrid(t: RowTable, run: ExtractionRun, issues: string[], ink: Ink): 
  * letter ("D"), the label ("Spill Prevention Equipment: date of inspection") or the
  * printed wording, shortened or with its range ("Random # 1 (0.0001 - 1.0000):").
  */
-function echoesLabel(raw: unknown, f: { id: string; label: string }): boolean {
+export function echoesLabel(raw: unknown, f: { id: string; label: string }): boolean {
   const k = keyOf(raw);
   if (!k || /^\d/.test(k)) return false;
   if (k === keyOf(f.id) || k === keyOf(f.label)) return true;
