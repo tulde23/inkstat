@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { Image } from 'react-native';
 
 import type { DocumentTemplate, ExtractionProgress } from '@inkstat/ocr-engine';
-import { applyRecheck, documentFor, LIBRARY, mergeRuns, readForm, recheckPlan, splitPlan, recognize, runChecks, templateForPhoto, tickCells, type FormMatch, type FormTemplate, type Ink } from '@inkstat/forms';
+import { applyBlanks, applyRecheck, blankPlan, documentFor, LIBRARY, mergeRuns, readForm, recheckPlan, splitPlan, recognize, runChecks, templateForPhoto, tickCells, type FormMatch, type FormTemplate, type Ink } from '@inkstat/forms';
 
 import { READ_IN_PROGRESS_KEY, clearSetting, listTemplates, saveRead, setSetting, type SavedRead } from '@/db';
 import { extract, getActiveModelId } from '@/engine/host';
@@ -129,9 +129,24 @@ export async function readPhoto(
       aligned = split.template;
     }
     let data = readForm(aligned, run, Date.now(), ink);
+    let seconds = (run.finishedAt - run.startedAt) / 1000;
+    // A second look, with more of the page around it, at single values that came back blank.
+    const blanks = blankPlan(aligned, data);
+    if (blanks) {
+      const doc = blanks.doc;
+      const n = blanks.doc.regions.length;
+      const again = await extract(modelId, uri, doc, {
+        signal,
+        onProgress: (p) => onStatus({ text: `Looking again at ${n} blank ${n === 1 ? 'value' : 'values'}`, fraction: (p.done + (p.phase === 'finished' ? 1 : 0.5)) / Math.max(1, p.total), uri, doc, progress: p }),
+      });
+      for (const r of again.results) console.log(`[scan] raw ${r.regionId}: ${r.raw.replace(/\s+/g, ' ').slice(0, 300)}`);
+      const filled = applyBlanks(aligned, data, blanks, again);
+      console.log(`[scan] blanks: ${n} asked again, ${filled.filled} filled`);
+      data = filled.data;
+      seconds += (again.finishedAt - again.startedAt) / 1000;
+    }
     // A second look at the values failed checks point to: kept only where it fixes one.
     const plan = recheckPlan(aligned, data, runChecks(aligned, data));
-    let seconds = (run.finishedAt - run.startedAt) / 1000;
     if (plan) {
       const n = plan.doc.regions.length;
       const again = await extract(modelId, uri, plan.doc, {

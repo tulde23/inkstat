@@ -1,6 +1,7 @@
 export * from './types';
 export { describe, parseDate, parseNumber, parseTime, parseTimeTemp, parseValue, schemaFor } from './values';
 export { evaluate, namesIn, parseRule, Missing } from './formula';
+export { applyBlanks, BLANK_GROW, blankPlan, type BlankPlan, type Grow } from './blanks';
 export { applyRecheck, recheckPlan, type RecheckPlan } from './recheck';
 export { mergeRuns, splitPlan, type SplitPlan } from './split';
 export { documentFor, fieldRegion, gridRegion, passesOf, passRegion, readForm, rowRegion, type Pass } from './read';
