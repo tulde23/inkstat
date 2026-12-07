@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { FormTemplate } from '@inkstat/forms';
 
-import { allTemplates, readPhoto, recognizePhoto, samplePhoto, type ReadStatus } from '@/lib/reader';
+import { allTemplates, isScorebookTemplate, readPhoto, recognizePhoto, samplePhoto, type ReadStatus } from '@/lib/reader';
 import { Button, Card, ProgressBar, T } from '@/ui/components';
 import { useDialog } from '@/ui/Dialog';
 import { ReadingView, progressRect } from '@/ui/ReadingView';
@@ -85,24 +85,30 @@ export default function Scan() {
     setPhoto(uri);
     if (fixed) return setStage('known');
     setStage('looking');
-    const { match, words } = await recognizePhoto(db, uri);
+    const { match, words, scorebook } = await recognizePhoto(db, uri);
+    if (scorebook) return toGame(uri);
     setTemplate(match?.template ?? null);
     setStage(match ? 'known' : words < 8 ? 'notext' : 'unknown');
   };
 
+  /** A basketball scorebook: read as a game, for your team's record and box score. */
+  const toGame = (uri: string) => router.replace({ pathname: '/game/scan', params: { uri } });
+
   const chooseForm = async () => {
     const all = await allTemplates(db);
-    dialog.actions(
-      'Which form is it?',
-      all.map((t) => ({
-        label: t.name,
-        hint: t.builtinId && !t.photoUri ? 'Built into InkStat' : 'Your template',
-        onPress: () => {
-          setTemplate(t);
-          setStage('known');
-        },
-      })),
-    );
+    dialog.actions('Which form is it?', [
+      ...all
+        .filter((t) => !isScorebookTemplate(t))
+        .map((t) => ({
+          label: t.name,
+          hint: t.builtinId && !t.photoUri ? 'Built into InkStat' : 'Your template',
+          onPress: () => {
+            setTemplate(t);
+            setStage('known');
+          },
+        })),
+      ...(photo && !fixed ? [{ label: 'A basketball scorebook', hint: 'Read it as a game: box score and your team’s record', onPress: () => toGame(photo) }] : []),
+    ]);
   };
 
   const read = async () => {

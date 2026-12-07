@@ -7,6 +7,7 @@ import { TRUTH as IN_POOL_12279 } from './truths/in-pool-12279';
 import { TRUTH as USDA_RUP } from './truths/usda-rup';
 import { TRUTH as ND_IFTA_16921 } from './truths/nd-ifta-16921';
 import { TRUTH as NWS_B91 } from './truths/nws-b91';
+import { GLOVER_SHORT, NFHS_CHAMPION, SCORERIGHT } from './truths/scorebooks';
 
 /**
  * Made-up filled-in copies of the built-in forms, written as a person would
@@ -125,4 +126,7 @@ export const TRUTHS: Record<string, Truth> = {
   'usda-rup': USDA_RUP,
   'nd-ifta-16921': ND_IFTA_16921,
   'nws-b91': NWS_B91,
+  'bb-nfhs-champion': NFHS_CHAMPION,
+  'bb-nfhs-scoreright': SCORERIGHT,
+  'bb-glover-short-form': GLOVER_SHORT,
 };

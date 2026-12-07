@@ -11,6 +11,7 @@ import { IN_POOL_12279 } from './in-pool-12279';
 import { USDA_RUP } from './usda-rup';
 import { ND_IFTA_16921 } from './nd-ifta-16921';
 import { NWS_B91 } from './nws-b91';
+import { SCOREBOOKS } from './scorebooks';
 
 /**
  * Built-in templates for public blank forms. Boxes were measured from the
@@ -223,7 +224,7 @@ const NEW: FormTemplate[] = [CDC_UNIVERSAL_TEMP, RIDOT_TF4, SC_UST_D3184, OR_GW_
 
 const ready = (t: FormTemplate) => t.fields.length + t.tables.length > 0;
 
-export const LIBRARY: FormTemplate[] = [RIDOT_TF2, LA_DOTD_0740, MN_COOLING, ...NEW.filter(ready)];
+export const LIBRARY: FormTemplate[] = [RIDOT_TF2, LA_DOTD_0740, MN_COOLING, ...NEW.filter(ready), ...SCOREBOOKS];
 
 /** Built-in templates still being measured: kept out of the app and its tests until they have boxes. */
 export const BUILDING: FormTemplate[] = NEW.filter((t) => !ready(t));

@@ -63,6 +63,18 @@ export default function RootLayout() {
         <Stack.Screen name="models" options={{ title: 'Reading model' }} />
         <Stack.Screen name="account" options={{ title: 'Account' }} />
         <Stack.Screen name="welcome" options={{ title: 'Set up InkStat' }} />
+        {/* Scorekeeping: games read from a basketball scorebook, for one team. */}
+        <Stack.Screen name="team" options={{ headerShown: false }} />
+        <Stack.Screen name="game/scan" options={{ title: 'Scan a game' }} />
+        <Stack.Screen name="game/[id]" options={{ title: 'Game' }} />
+        <Stack.Screen name="game/box" options={{ title: 'Box score' }} />
+        <Stack.Screen name="game/check" options={{ title: 'Check', presentation: 'modal', headerShown: false }} />
+        <Stack.Screen name="game/whose" options={{ title: 'Your team' }} />
+        <Stack.Screen name="season" options={{ title: 'Season' }} />
+        <Stack.Screen name="team-setup" options={{ title: 'Your team' }} />
+        <Stack.Screen name="team-edit" options={{ title: 'Team' }} />
+        <Stack.Screen name="scorebooks" options={{ title: 'Scorebooks' }} />
+        <Stack.Screen name="scorebook-editor" options={{ title: 'Scorebook' }} />
       </Stack>
       </DialogProvider>
     </SQLiteProvider>

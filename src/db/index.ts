@@ -6,7 +6,8 @@ export const DB_NAME = 'inkstat.db';
 
 /**
  * On the phone: the user's form templates, and every form read (what it said,
- * its checks, and the template lined up with that photo). Photos are files kept
+ * its checks, and the template lined up with that photo); and for scorekeeping,
+ * games, teams and scorebooks (./basketball). Photos are files kept
  * beside the database, never uploaded.
  */
 export async function migrate(db: SQLiteDatabase): Promise<void> {
@@ -28,6 +29,16 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS form_reads_by_time ON form_reads (created_at);
+    -- Scorekeeping: one row per game read from a scorebook (see ./basketball).
+    CREATE TABLE IF NOT EXISTS games (
+      id TEXT PRIMARY KEY NOT NULL,
+      season TEXT NOT NULL,
+      date TEXT,
+      data TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS games_by_season ON games (season, date);
   `);
 }
 

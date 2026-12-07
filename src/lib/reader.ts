@@ -5,7 +5,10 @@ import { Image } from 'react-native';
 import type { DocumentTemplate, ExtractionProgress } from '@inkstat/ocr-engine';
 import { applyBlanks, applyRecheck, blankPlan, documentFor, LIBRARY, mergeRuns, readForm, recheckPlan, splitPlan, recognize, runChecks, templateForPhoto, tickCells, type FormMatch, type FormTemplate, type Ink } from '@inkstat/forms';
 
+import { isUsable, recognizeSheet } from '@inkstat/basketball';
+
 import { READ_IN_PROGRESS_KEY, clearSetting, listTemplates, saveRead, setSetting, type SavedRead } from '@/db';
+import { listScorebooks } from '@/db/basketball';
 import { extract, getActiveModelId } from '@/engine/host';
 import { keepImage, newId } from '@/lib/files';
 
@@ -19,12 +22,21 @@ export async function allTemplates(db: SQLiteDatabase): Promise<FormTemplate[]> 
 }
 
 /** Which form a photo is, from its printed words; null when nothing matches well enough. */
-export async function recognizePhoto(db: SQLiteDatabase, uri: string): Promise<{ match: FormMatch | null; words: number }> {
+export async function recognizePhoto(db: SQLiteDatabase, uri: string): Promise<{ match: FormMatch | null; words: number; scorebook: boolean }> {
   const lines = (await recognizePageText(uri).catch(() => null)) ?? [];
   const match = recognize(lines, await allTemplates(db));
   console.log(`[scan] recognised: ${match ? `${match.template.id} ${match.match.inliers}/${match.match.total}` : `nothing (${lines.length} lines)`}`);
-  return { match, words: lines.length };
+  // A scorebook is read as a game: a built-in one, or one the user showed InkStat.
+  let scorebook = !!match && isScorebookTemplate(match.template);
+  if (!match && lines.length) {
+    const r = recognizeSheet(lines, (await listScorebooks(db)).filter(isUsable));
+    scorebook = r.kind === 'sure' || r.kind === 'partly';
+  }
+  return { match, words: lines.length, scorebook };
 }
+
+/** Built-in basketball scorebooks are read by the game flow, not as a plain form. */
+export const isScorebookTemplate = (t: FormTemplate) => (t.builtinId ?? t.id).startsWith('bb-');
 
 // Bundled made-up filled-in copies of the built-in forms, to try a template without paper.
 const SAMPLES: Record<string, number> = {
