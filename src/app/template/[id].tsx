@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { INDUSTRIES, type FieldDef, type FormTemplate } from '@inkstat/forms';
 
 import { deleteTemplate } from '@/db';
-import { alignedTo, allTemplates, hasSample, samplePhoto } from '@/lib/reader';
+import { alignedTo, allTemplates, hasSample, isScorebookTemplate, samplePhoto } from '@/lib/reader';
 import { Button, Card, T } from '@/ui/components';
 import { useDialog } from '@/ui/Dialog';
 import { PageMarker } from '@/ui/PageMarker';
@@ -66,6 +66,7 @@ export default function TemplateScreen() {
   if (!t) return <View style={[base.screen, { backgroundColor: c.bg }]} />;
 
   const builtin = !!t.builtinId && t.builtinId === t.id;
+  const scorebook = isScorebookTemplate(t);
   const known = INDUSTRIES.flatMap((i) => i.forms.map((f) => ({ ...f, industry: i.name }))).find((f) => f.templateId === (t.builtinId ?? t.id));
 
   const remove = async () => {
@@ -151,8 +152,15 @@ export default function TemplateScreen() {
         {hasSample(t.builtinId ?? t.id) && (
           <Button title="Test on the sample photo" size="lg" onPress={() => router.push({ pathname: '/scan', params: { template: t.id, sample: '1' } })} />
         )}
-        <Button title="Test on my own photo" kind="secondary" onPress={() => router.push({ pathname: '/scan', params: { template: t.id } })} />
-        {builtin && (
+        {scorebook ? (
+          <>
+            <Button title="Scan a game" size="lg" onPress={() => router.push('/game/scan')} />
+            <T muted style={[base.small, { textAlign: 'center' }]}>A scorebook is read as a game: box score, checks and your team’s record.</T>
+          </>
+        ) : (
+          <Button title="Test on my own photo" kind="secondary" onPress={() => router.push({ pathname: '/scan', params: { template: t.id } })} />
+        )}
+        {builtin && !scorebook && (
           <Pressable onPress={() => router.push({ pathname: '/builder', params: { copy: t.id } })} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center' }}>
             <T style={{ color: c.accent, fontFamily: fonts.bodySemiBold }}>Make a copy to edit</T>
           </Pressable>

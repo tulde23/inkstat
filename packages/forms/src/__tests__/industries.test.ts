@@ -4,11 +4,12 @@ const all = INDUSTRIES.flatMap((i) => i.forms);
 const ready = (id: string) => LIBRARY.some((t) => t.id === id);
 
 describe('the forms catalog', () => {
-  it('names each form once, with a public link and a state', () => {
+  it('names each form once, with a public link (or a built-in template) and a state', () => {
     const keys = all.map(formKey);
     expect(new Set(keys).size).toBe(keys.length);
     for (const f of all) {
-      expect([f.name, f.source?.startsWith('https://')]).toEqual([f.name, true]);
+      // A store-bought book has no blank to download; it needs a link only when it has to be built.
+      if (f.source || !f.templateId) expect([f.name, f.source?.startsWith('https://')]).toEqual([f.name, true]);
       expect([f.name, /^([A-Z]{2})$/.test(f.region ?? '')]).toEqual([f.name, true]);
     }
   });

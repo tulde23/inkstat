@@ -5,9 +5,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { seasonFor, teamSeason, type MyTeam, type TeamSeason } from '@inkstat/basketball';
 import { formKey, INDUSTRIES, LIBRARY, type KnownForm } from '@inkstat/forms';
 
 import { READ_IN_PROGRESS_KEY, clearSetting, deleteRead, getSetting, listReads, type SavedRead } from '@/db';
+import { currentTeam, listGames } from '@/db/basketball';
 import { activeModel, type ActiveModel } from '@/engine/host';
 import { deleteImages } from '@/lib/files';
 import { loadProfile } from '@/lib/profile';
@@ -31,6 +33,8 @@ export default function Home() {
   const [killedMidRead, setKilledMidRead] = useState(false);
   /** The forms the user said they use, from onboarding. */
   const [mine, setMine] = useState<KnownForm[]>([]);
+  /** Scorekeeping: shown when the user keeps a team's book (or picked Scorekeeping). */
+  const [scorekeeping, setScorekeeping] = useState<{ team: MyTeam | null; season: TeamSeason | null } | null>(null);
 
   const load = useCallback(async () => {
     const [all, current, interrupted, profile] = await Promise.all([listReads(db), activeModel(db), getSetting(db, READ_IN_PROGRESS_KEY), loadProfile(db)]);
@@ -41,6 +45,14 @@ export default function Home() {
     setReads(all);
     setModel(current);
     setKilledMidRead(interrupted !== null);
+    const team = await currentTeam(db);
+    if (team || profile.industries.includes('scorekeeping')) {
+      const games = team ? (await listGames(db)).filter((g) => g.teamId === team.id) : [];
+      // This season: that of the last game scanned (a misread year must not win).
+      const latest = [...games].sort((a, b) => b.createdAt - a.createdAt)[0];
+      const season = latest?.season ?? seasonFor(null);
+      setScorekeeping({ team, season: team ? teamSeason(games.filter((g) => g.season === season), team.id) : null });
+    } else setScorekeeping(null);
   }, [db]);
 
   useFocusEffect(
@@ -66,6 +78,12 @@ export default function Home() {
   const more = () =>
     dialog.actions('More', [
       { label: 'Form templates', hint: 'Built-in forms and your own', onPress: () => router.push('/templates') },
+      ...(scorekeeping
+        ? [
+            { label: 'Season stats and export', hint: 'Every player, CSV', onPress: () => router.push('/season') },
+            { label: 'Scorebooks', hint: 'The scorebooks InkStat knows, and teaching it yours', onPress: () => router.push('/scorebooks') },
+          ]
+        : []),
       { label: 'Your work and forms', hint: 'Change which forms come first', onPress: () => router.push('/welcome') },
       { label: 'Reading model', hint: model?.name, onPress: () => router.push('/models') },
       { label: 'Account', hint: 'Sign in', onPress: () => router.push('/account') },
@@ -109,6 +127,8 @@ export default function Home() {
             <Button title="Set up model" onPress={() => router.push('/models')} />
           </Card>
         )}
+
+        {scorekeeping && <MyTeamCard team={scorekeeping.team} season={scorekeeping.season} needsModel={needsModel} />}
 
         {mine.length > 0 && (
           <Card style={styles.list}>
@@ -176,6 +196,65 @@ export default function Home() {
         </View>
       </SafeAreaView>
     </View>
+  );
+}
+
+/** Scorekeeping on Home: the team's record and last games, and a way to scan the next one. */
+function MyTeamCard({ team, season, needsModel }: { team: MyTeam | null; season: TeamSeason | null; needsModel: boolean }) {
+  const c = useColors();
+  if (!team) {
+    return (
+      <Card>
+        <T style={base.h2}>Keep your team’s book</T>
+        <T muted style={{ lineHeight: 21 }}>
+          Photograph the scorebook after a game. InkStat reads both teams’ pages, checks the numbers add up, and keeps
+          your team’s box scores, record and leaders.
+        </T>
+        <Button title="Set up your team" onPress={() => router.push('/team-setup')} />
+      </Card>
+    );
+  }
+  const record = season ? `${season.wins}–${season.losses}${season.ties ? `–${season.ties}` : ''}` : '0–0';
+  const streak = season?.streak;
+  const recent = (season?.results ?? []).slice(0, 3);
+  return (
+    <Card style={styles.list}>
+      <Pressable
+        onPress={() => router.push('/team')}
+        accessibilityRole="button"
+        accessibilityLabel={`${team.name}, record ${record}, open`}
+        style={({ pressed }) => [styles.listHead, { backgroundColor: pressed ? c.sunken : 'transparent', paddingVertical: space.sm }]}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={{ fontSize: 17, fontFamily: fonts.bodyBold, color: c.text }}>
+            {team.name}
+          </Text>
+          <T muted style={{ fontSize: 13 }}>
+            {`${record}${streak ? ` · ${streak.kind === 'W' ? 'won' : streak.kind === 'L' ? 'lost' : 'tied'} ${streak.count > 1 ? `${streak.count} in a row` : 'the last game'}` : ''}`}
+          </T>
+        </View>
+        <T style={{ color: c.accent, fontFamily: fonts.bodySemiBold, fontSize: 14 }}>My team ›</T>
+      </Pressable>
+      {recent.map(({ game, us, them, opponent, outcome }) => (
+        <Pressable
+          key={game.id}
+          onPress={() => router.push({ pathname: '/game/[id]', params: { id: game.id } })}
+          accessibilityRole="button"
+          accessibilityLabel={`${outcome === 'W' ? 'Win' : outcome === 'L' ? 'Loss' : outcome === 'T' ? 'Tie' : 'Game'} against ${opponent ?? 'opponent'}`}
+          style={({ pressed }) => [styles.row, { borderTopColor: c.border, backgroundColor: pressed ? c.sunken : 'transparent', minHeight: 48 }]}>
+          <Text style={{ width: 18, fontFamily: fonts.bodyBold, color: outcome === 'W' ? c.ok : outcome === 'L' ? c.error : c.muted }}>{outcome ?? '–'}</Text>
+          <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontFamily: fonts.bodySemiBold, color: c.text }}>{`vs ${opponent ?? 'Opponent'}`}</Text>
+          <T muted style={{ fontSize: 14 }}>{us !== null && them !== null ? `${us}–${them}` : (game.date ?? '')}</T>
+        </Pressable>
+      ))}
+      <View style={[styles.row, { borderTopColor: c.border, gap: space.sm }]}>
+        <View style={{ flex: 1 }}>
+          <Button title="Scan a game" onPress={() => router.push(needsModel ? '/models' : '/game/scan')} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button title="Season" kind="secondary" onPress={() => router.push('/season')} />
+        </View>
+      </View>
+    </Card>
   );
 }
 

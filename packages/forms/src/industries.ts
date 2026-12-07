@@ -192,6 +192,16 @@ export const INDUSTRIES: Industry[] = [
       { name: 'Group Volunteer Hours Log', publisher: 'Montana Fish, Wildlife and Parks', region: 'MT', summary: 'Date, volunteer, task and hours, totalled as a grant’s local match.', source: 'https://fwp.mt.gov/binaries/content/assets/fwp/aboutfwp/grants/land-and-water-conservation-fund/2024-cycle/volunteer-hours-form.pdf', goals: ['totals'] },
     ],
   },
+  {
+    id: 'scorekeeping',
+    name: 'Scorekeeping',
+    description: 'Volunteers and parents keep a team’s scorebook by hand; after the game the box score is retyped for the coach, the league or the season stats.',
+    forms: [
+      { name: 'NFHS Approved Basketball Scorebook', publisher: 'Champion Sports', region: 'US', summary: 'The high school book: players, P1–P5 fouls, total points, score by quarters.', templateId: 'bb-nfhs-champion', source: 'https://www.championsports.com/nfhs-approved-basketball-scorebook', goals: ['totals'] },
+      { name: 'Score-Right Basketball Scorebook', publisher: 'Score-Right Publishing', region: 'US', summary: 'Spiral book common in Georgia schools: players, numbered foul boxes, total points.', templateId: 'bb-nfhs-scoreright', goals: ['totals'] },
+      { name: 'Glover’s Short Form Basketball Scorebook', publisher: 'Glover’s Scorebooks', region: 'US', summary: 'The 35-game middle school book: players, P1–P5 fouls, points by quarter, score by quarters.', templateId: 'bb-glover-short-form', source: 'https://gloversscorebooks.com/', goals: ['totals'] },
+    ],
+  },
 ];
 
 /** A form's key in a user's saved choices: its template id, or its name when it has none. */
