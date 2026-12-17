@@ -17,7 +17,7 @@ apps:
       signing: keylo:inkstat/android-signing
       # Orbit's Play service account, allowed to release InkStat too (same developer
       # account): Fluxon asks Play for the highest version code with it, and uploads.
-      play: { key: keylo:orbit/play, track: internal }
+      play: { key: keylo:orbit/play, track: internal, console: https://play.google.com/console/developers/9130526007122941376/app/4973837843261360002/app-dashboard }
     ios:
       scheme: InkStat
       id: com.inkstat.app
